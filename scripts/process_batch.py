@@ -122,8 +122,9 @@ class AckSink:
 
     def blob(self, kind: str, data) -> None:
         raw = json.dumps(data, separators=(",", ":")).replace(" ", "\\u0020")
-        for i in range(0, len(raw), 3000):
-            say(self.chat, f"/ack {self.batch_id} blob {kind} {raw[i:i + 3000]}")
+        parts = [raw[i:i + 3000] for i in range(0, len(raw), 3000)] or [raw]
+        for seq, part in enumerate(parts, start=1):
+            say(self.chat, f"/ack {self.batch_id} blob {kind} {seq} {len(parts)} {part}")
             time.sleep(ACK_GAP)
 
 
