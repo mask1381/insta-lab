@@ -284,6 +284,49 @@ def test_nexus_profile():
     print("test_nexus_profile OK")
 
 
+def test_schema_sync():
+    import json
+    schema_path = Path(__file__).resolve().parent.parent / "triggeraidabot" / "docs" / "schemas" / "insta.rules.json"
+    if not schema_path.exists():
+        return
+    bot_keys = set(json.loads(schema_path.read_text(encoding="utf-8"))["keys"].keys())
+    # Keys consumed by insta_lab (media, caption, evaluation)
+    expected = {
+        "skip_video", "only_tags",
+        "crop_photo_side", "crop_photo_pct", "crop_video_side", "crop_video_pct", "crop_bottom_pct",
+        "trim_start_sec", "trim_end_sec", "drop_first", "drop_last",
+        "nfkc", "split_title", "raw_caption", "drop_text", "own_hashtags",
+        "keep_lines", "strip_blocks", "strip_label", "tags_from_field", "result_field",
+        "hashtag_fallback", "fallback_hashtag", "extra_hashtags", "blocked_hashtags",
+        "blocked_patterns", "fixed_caption", "text_replace", "skip_if_ad",
+        "skip_if_all_cjk", "skip_if_caption_matches", "hashtag_mode", "max_hashtags", "topic_mode",
+    }
+    assert bot_keys == expected, {"bot_only": sorted(bot_keys - expected), "machine_only": sorted(expected - bot_keys)}
+    print("test_schema_sync OK")
+
+
+def test_ack_contract():
+    import json, re
+    cpath = Path(__file__).resolve().parent.parent / "triggeraidabot" / "docs" / "schemas" / "contract.json"
+    if not cpath.exists():
+        return
+    pats = json.loads(cpath.read_text(encoding="utf-8"))["ack"]["patterns"]
+    import scripts.process_batch as pb
+    sent_msgs = []
+    orig_say = pb.say
+    pb.say = lambda _c, txt: sent_msgs.append(txt) or True
+    pb.ACK_GAP = 0
+    try:
+        sink = pb.AckSink("123", "ca-1")
+        sink.ack(1, "sent", "-", "now")
+        sink.blob("st", {"a": 1})
+    finally:
+        pb.say = orig_say
+    assert re.match(pats["item"], sent_msgs[0]), sent_msgs[0]
+    assert re.match(pats["blob"], sent_msgs[1]), sent_msgs[1]
+    print("test_ack_contract OK")
+
+
 if __name__ == "__main__":
     test_clip_html()
     test_caption()
@@ -296,6 +339,8 @@ if __name__ == "__main__":
     test_nexus_profile()
     test_prepare_video_ffmpeg()
     test_env_config()
+    test_schema_sync()
+    test_ack_contract()
     print()
     print("ALL TESTS PASSED") if not failures else print(f"{len(failures)} FAILURE(S): {failures}")
     sys.exit(1 if failures else 0)

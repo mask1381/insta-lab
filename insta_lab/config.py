@@ -72,9 +72,9 @@ def env_config(batch: dict | None) -> dict:
 # ───── زمان‌بندی (Scheduled Messages) ─────
 SCHED_TZ = "Asia/Tehran"
 SCHED_LEAD_MIN = 90
-SCHED_HORIZON_H = 24
+SCHED_HORIZON_H = 0
 SCHED_QUEUE_SAFE_CAP = 95
-SCHED_RUN_CAP = 50
+SCHED_RUN_CAP = 95
 SCHED_MIN_GAP_MIN = 30
 SCHED_SAME_SLOT_TOL_MIN = 5
 SCHED_SHIFT_STEP_MIN = 5

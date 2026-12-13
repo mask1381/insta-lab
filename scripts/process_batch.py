@@ -27,7 +27,7 @@ sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]
 LOG_BUF = io.StringIO()
 
 KIND = "insta"
-ACK_VERB = "ig"
+ACK_VERB = "item"
 SEND_GAP_SECONDS = 5.0   # فاصله‌ی واقعی بین دو پست
 ACK_GAP = 1.2            # فاصله بین پیام‌های ack
 LOG_TAIL = 3000
@@ -111,7 +111,7 @@ class AckSink:
 
     def ack(self, idx, status, code="-", when="-"):
         self.counts[status] += 1
-        say(self.chat, f"/ack {self.batch_id} {idx} {status} {code or '-'} {when or '-'}")
+        say(self.chat, f"/ack {self.batch_id} item {idx} {status} {code or '-'} {when or '-'}")
         time.sleep(ACK_GAP)
 
     def sent_ids(self, item_ids: list) -> None:
