@@ -188,6 +188,33 @@ def t_dedup():
     sends = [c for c in CALLS if c["what"] == "schedule_send"]
     check("dup1 skipped (already in sent)", sink.counts.get("skipped", 0) >= 1)
 
+def t_dry_duplicate_and_ack_code():
+    print("[12b] dry duplicate in same batch + fallback ack code")
+    clear()
+    msgs = []
+    import scripts.process_batch as pb
+    orig_say, orig_gap = pb.say, pb.ACK_GAP
+    pb.say = lambda chat, text: msgs.append(text) or True
+    pb.ACK_GAP = 0
+    try:
+        batch = {
+            "posts": [
+                {**_make_post("dupdry"), "caption": "ただの絵", "hashtags": []},
+                {**_make_post("dupdry"), "caption": "ただの絵", "hashtags": []},
+            ],
+            "dry": True, "target_chat_id": "-100test",
+            "channel_rules": {"hashtag_system": {"fallback": ["AnimeArt"]}},
+            "post_rules": {},
+        }
+        sink = MockSink()
+        from scripts.process_batch import run
+        run(batch, sink)
+    finally:
+        pb.say, pb.ACK_GAP = orig_say, orig_gap
+    check("dry first sent, duplicate skipped", sink.counts.get("sent") == 1 and sink.counts.get("skipped") == 1)
+    check("dry ack carries hashtag_fallback + dry", any("hashtag_fallback" in m and m.endswith(" dry") for m in msgs))
+    check("no schedule_send in dry duplicate", len([c for c in CALLS if c["what"] == "schedule_send"]) == 0)
+
 def t_no_posts():
     print("[12] empty posts → return 0")
     clear()
@@ -208,7 +235,7 @@ def run_all():
         t_evaluate_no_media, t_evaluate_skip_video, t_evaluate_video_allowed,
         t_caption_basic, t_caption_only_tags, t_caption_brand_footer,
         t_split_balanced, t_split_balanced_small, t_split_balanced_empty,
-        t_dry_run_no_send, t_dedup, t_no_posts,
+        t_dry_run_no_send, t_dedup, t_dry_duplicate_and_ack_code, t_no_posts,
     ]:
         try:
             fn()
@@ -217,7 +244,7 @@ def run_all():
         print()
 
     print("=" * 60)
-    total = 12
+    total = 13
     failed = len(FAILS)
     print(f"  Results: {total - failed}/{total} passed")
     if FAILS:

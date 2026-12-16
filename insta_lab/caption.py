@@ -95,6 +95,19 @@ def trim_caption(caption: str, limit: int = None) -> str:
     return caption
 
 
+def fit_caption(body: str, suffix_parts, limit: int = 1024, sep: str = "\n\n") -> str:
+    """بدنه بریده می‌شود؛ هشتگ/فوتر (suffix) هرگز بریده نمی‌شوند و HTML سالم می‌ماند."""
+    suffix = sep.join(p for p in (suffix_parts or []) if p)
+    body = (body or "").strip()
+    if not suffix:
+        return clip_html(body, limit) if len(body) > limit else body
+    if len(body) + (len(sep) if body else 0) + len(suffix) <= limit:
+        return (body + sep + suffix) if body else suffix
+    budget = max(0, limit - len(suffix) - len(sep))
+    clipped = clip_html(body, budget) if budget else ""
+    return (clipped + sep + suffix) if clipped else suffix[:limit]
+
+
 def is_ad_text(text: str) -> bool:
     if not _CFG:
         return False
@@ -654,7 +667,7 @@ def build_caption(original: str, only_tags: bool = False, rules: dict | None = N
     if only_tags or (not layout and not cfg.get("hub_policy") and not profiled):
         suffix = _FOOTER
         if _BRAND_TAG:
-            suffix = ("#" + _BRAND_TAG) + ("\n\n" + suffix) if suffix else ""
+            suffix = ("#" + _BRAND_TAG) + (("\n\n" + suffix) if suffix else "")
 
         if only_tags:
             hp = profile_parts(
@@ -722,9 +735,7 @@ def build_caption(original: str, only_tags: bool = False, rules: dict | None = N
             suffix_bits.append("#" + brand)
         if "footer" in layout and footer and not _has_footer(cleaned, footer):
             suffix_bits.append(footer)
-        attached = sep.join(suffix_bits)
-        text = sep.join([x for x in (cleaned, attached) if x])
-        return text[:limit]
+        return fit_caption(cleaned, suffix_bits, limit, sep)
 
     if essay_len < short_min and not policy:
         if short_mode == "title_only":
@@ -737,6 +748,7 @@ def build_caption(original: str, only_tags: bool = False, rules: dict | None = N
                 use_layout = sl
 
     blocks = []
+    block_keys = []
     for key in use_layout:
         chunk = ""
         if key == "prefix":
@@ -772,4 +784,12 @@ def build_caption(original: str, only_tags: bool = False, rules: dict | None = N
             chunk = footer if footer and not _has_footer("\n".join(blocks), footer) else ""
         if chunk:
             blocks.append(chunk)
-    return clip_html(sep.join(blocks), limit)
+            block_keys.append(key)
+    text = sep.join(blocks)
+    if len(text) <= limit:
+        return text
+    # فقط بلوک‌های غیر suffix بریده می‌شوند؛ هشتگ/برند/فوتر سالم می‌مانند.
+    suffix_keys = {"hashtags", "brand", "footer"}
+    body = sep.join(c for k, c in zip(block_keys, blocks) if k not in suffix_keys)
+    suffix = [c for k, c in zip(block_keys, blocks) if k in suffix_keys]
+    return fit_caption(body, suffix, limit, sep)

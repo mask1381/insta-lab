@@ -183,7 +183,6 @@ def send_one(post, rules, target, when, workdir, *, personal=False) -> tuple:
     """یک پست = ارزیابی + دانلود + ارسال. -> (status, code, real_when)."""
     from insta_lab.insta import evaluate, materialize
     from insta_lab.sender import schedule_send
-    from insta_lab.caption import build_caption, is_ad_text
 
     if personal:
         caption = (post.get("caption") or "")[:1024]
@@ -207,11 +206,12 @@ def send_one(post, rules, target, when, workdir, *, personal=False) -> tuple:
     check = evaluate(post, rules)
     if not check["ready"]:
         return ("skipped", check.get("skip", "-"), None)
-    if is_ad_text(post.get("caption") or ""):
-        return ("skipped", "ad", None)
 
     from insta_lab.insta import prepare as _prepare
-    caption = _prepare(post, rules).get("caption") or build_caption(post.get("caption") or "", only_tags=bool((rules or {}).get("only_tags")), rules=rules)
+    prepared = _prepare(post, rules)
+    # کپشن خالیِ عمدی (متن خاموش) نباید با کپشن خام احیا شود.
+    caption = prepared.get("caption") or ""
+    code = prepared.get("rule_code") or "-"
 
     packed = materialize(post, rules, workdir)
     files = packed[0] if isinstance(packed, tuple) else packed
@@ -225,11 +225,11 @@ def send_one(post, rules, target, when, workdir, *, personal=False) -> tuple:
     except Exception as e:
         name = type(e).__name__
         if name == "TypeNotFoundError":
-            return ("sent", "schema", when)
+            return ("sent", code if code != "-" else "schema", when)
         return ("failed", name[:40], when)
     if not ids:
         return ("failed", "send", None)
-    return ("sent", "-", when)
+    return ("sent", code, when)
 
 
 def post_key(post: dict) -> str:
@@ -258,6 +258,7 @@ def run(batch: dict, sink: AckSink) -> int:
         return 0
 
     sent = SentStore(initial_ids=batch.get("sent"), sink=sink, dry_run=dry_run)
+    dry_seen = set()
 
     now = datetime.now(timezone.utc)
     workdir = tempfile.mkdtemp(prefix="insta_")
@@ -271,6 +272,11 @@ def run(batch: dict, sink: AckSink) -> int:
                 continue
 
             if dry_run:
+                if key and key in dry_seen and not personal:
+                    sink.ack(pos_idx, "skipped", "duplicate", "-")
+                    continue
+                if key:
+                    dry_seen.add(key)
                 from insta_lab.insta import prepare
                 check = prepare(post, merge_rules(rules, post))
                 if check.get("ready"):
@@ -288,7 +294,7 @@ def run(batch: dict, sink: AckSink) -> int:
             except Exception as e:
                 log(f"post {pos_idx} crashed: {type(e).__name__}: {e}")
                 status, code, real_when = "failed", type(e).__name__[:40], None
-            sink.ack(pos_idx, status, code, fmt_when(real_when) if status == "sent" and real_when else "-")
+            sink.ack(pos_idx, status, code, fmt_when(real_when) if status == "sent" else "-")
             time.sleep(SEND_GAP_SECONDS if status == "sent" else 0.2)
             if status == "sent" and key and not personal:
                 sent.add(key)

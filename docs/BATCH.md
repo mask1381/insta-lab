@@ -27,6 +27,8 @@ ack: /ack <batch_id> <idx> <status>...  # پروتکل ack (بخش ۵)
 | `sent` | list[str] | شناسه‌های ارسال‌شده‌ی قبلی (برای dedup) |
 | `posts` | list[dict] | پست‌های اینستاگرام — هر پست پایین تعریف می‌شود |
 | `post_rules` | dict | قواعد پردازشِ مشترک همه‌ی پست‌ها |
+| `channel_rules` | dict | قانون کانال: `media_type`، `inclusion_rules` (اولویت)، `hashtag_system`، `source_fields`، `caption_editor` |
+| `caption` | dict | تنظیم قالب کپشن کانال از جمله `hashtag_style` (plain/quote/expand + emoji) |
 | `schedule_gap_min` | int | فاصله‌ی دقیقه از now برای ارسال پست‌ها (بدون = فوری) |
 
 ## ۳) هر پست (`posts[]`)
@@ -35,8 +37,15 @@ ack: /ack <batch_id> <idx> <status>...  # پروتکل ack (بخش ۵)
 |---|---|---|
 | `idx` | int | شماره‌ی پست (در ack ها برمی‌گردد) — اختیاری، وگرنه ترتیبِ حلقه |
 | `shortcode` | str | کد پست اینستاگرام (هویتِ dedup — `ig:<shortcode>`) |
-| `caption` | str | کپشن اصلیِ پست (دست‌نخورده، بریده تا سقف) |
-| `media_items` | list[dict] | هر مورد: `{"url": "...", "type": "photo"|"video"}` (لینک CDN) |
+| `caption` | str | کپشن اصلیِ پست |
+| `media_items` | list[dict] | هر مورد: `{"url": "...", "type": "photo"|"video", "audio_url"?}` (لینک CDN) |
+| `type` / `productType` | str | نوع پست Apify (Image/Video/Sidecar، feed/clips/igtv/carousel_container) |
+| `hashtags` / `mentions` | list[str] | هشتگ/منشن جدا از Apify |
+| `ownerUsername` / `owner` | str | صاحب پست (Collab: صاحب اصلی) |
+| `coauthorProducers` / `taggedUsers` | list[dict] | همکارهای Collab با `username` |
+| `alt` | str | متن جایگزین عکس (لایهٔ هشتگ‌ساز) |
+| `rules` | dict | قواعد همان پیج (روی قواعد کانال می‌نشیند) |
+| `when` | str | زمان ارسال ISO (اختیاری) |
 
 ## ۴) قواعد پردازش (`post_rules`)
 
@@ -45,27 +54,31 @@ ack: /ack <batch_id> <idx> <status>...  # پروتکل ack (بخش ۵)
 | کلید | پیش‌فرض | یعنی چه |
 |---|---|---|
 | `skip_video` | false | پست‌های ویدیویی نادیده گرفته شوند |
-| `only_tags` | false | کپشن فقط هشتگ‌های داخل پست، بدون متن |
-| `crop_bottom_pct` | 0 | برشِ پایینِ هر عکس (۰ تا ۱) — مثلاً ۰.۱۵ |
+| `only_tags` | false | کپشن فقط هشتگ، بدون متن (بر متنِ source_fields مقدم است) |
+| `crop_photo_side` / `crop_video_side` | none | top/bottom/both/none |
+| `crop_photo_pct` / `crop_video_pct` / `crop_bottom_pct` | 0 | در بچ **کسر** است: ۰٫۰۱ یعنی ۱٪، ۰٫۱۵ یعنی ۱۵٪ (UI بات درصد نشان می‌دهد و هنگام ساخت بچ تبدیل می‌کند) |
+| `trim_start_sec` / `trim_end_sec` | 0 | برش زمانی ویدیو از اول/آخر (ثانیه) |
+| `drop_first` / `drop_last` | 0 | حذف مدیای اول/آخر آلبوم (اگر چیزی نماند، آلبوم دست‌نخورده می‌ماند) |
+| `hashtag_override` | [] | اصلاح دستی هشتگ پیج؛ خالی/نامعتبر یعنی ساخت خودکار لایه‌ای |
 
 ## ۵) ack به گروه
 
 ```
-/ack <batch_id> <idx> sent     <->   <when>        ارسال شد (when = schedule یا now)
-/ack <batch_id> <idx> skipped  <code> <->           رد شد (no_media/video/duplicate/rule)
-/ack <batch_id> <idx> failed   <err>  <->           ارسال ناموفق (دانلود/فلاود)
+/ack <batch_id> item <idx> sent     <code|-> <when>   ارسال شد (when = schedule یا now یا dry)
+/ack <batch_id> item <idx> skipped  <code>   -        رد شد (no_media/video/duplicate/media_type:…/must_not_go:…/ad/…)
+/ack <batch_id> item <idx> failed   <err>    -        ارسال ناموفق
 /ack <batch_id> done                                   پایانِ قابل‌اعتماد
 ```
 
 - `when` به‌صورت UTC: `YYYYMMDDTHHMMZ` یا `now` (اگر فوری).
 - dedup: shortcodeِ قبلاً اعلام‌شده در `sent` → `skipped duplicate` بدون دانلود.
-- dry-run: هر پست آماده، ack «sent» با when="dry" می‌گیرد؛ لاگ به گروه می‌رود؛ هیچ‌چیز ارسال نمی‌شود.
+- dry-run: هر پست آماده، ack «sent» با when="dry" و همان code واقعی (قانون برنده/`hashtag_fallback`) می‌گیرد؛ هیچ دانلود/ارسالی نمی‌شود و تکراریِ داخل بچ هم `skipped duplicate` می‌گیرد.
+- code ارسال واقعی هم قانون برنده و `hashtag_fallback` را دارد (نه همیشه `-`).
 
 ## ۶) قرارداد کپشن
 
-کپشن = کپشنِ اصلیِ پست (یا فقط هشتگ‌هایش) + (اختیاری) برندتگ + فوتر.
-سقف ۱۰۲۴ کاراکتر؛ اگر اصلی‌تر باشد، **بدنه** بریده می‌شود تا جا برای برند/فوتر —
-برند/فوتر هرگز بریده نمی‌شوند. واژگان فقط از batch و data عمومی.
+کپشن از تکه‌ها (تیتر/بدنه/کلمهٔ کلیدی/هرز) + منبع‌های روشن (متن/هشتگ/منشن/اسم پیج/لینک/Collab) + هشتگ‌ساز لایه‌ای + فوتر ساخته می‌شود.
+سقف ۱۰۲۴ کاراکتر؛ **بدنه** بریده می‌شود و هشتگ/برند/فوتر هرگز بریده نمی‌شوند و HTML سالم بسته می‌شود.
 
 ## ۷) اسرار (Secrets)
 

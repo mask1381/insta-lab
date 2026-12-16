@@ -53,6 +53,10 @@ def evaluate(post: dict, rules: dict | None = None) -> dict:
     why = cap.skip_caption_reason(post.get("caption") or "", r)
     if why:
         return {"ready": False, "skip": why}
+    # تبلیغ در evaluate است تا Dry Run و ارسال واقعی و پیش‌نمایش یکی باشند؛
+    # must_go بالاتر برگشته و از این رد نمی‌شود.
+    if cap.is_ad_text(post.get("caption") or ""):
+        return {"ready": False, "skip": "ad"}
     return {"ready": True}
 
 
@@ -73,10 +77,12 @@ def prepare(post: dict, rules: dict | None = None) -> dict:
         tags = [t.lstrip("#") for t in built["hashtags"]]
         if isinstance(r.get("source_fields"), dict) or isinstance(r.get("caption_editor"), dict):
             # قرارداد تازهٔ مینی‌اپ: منبع ساده + ادیت تلگرامی؛ هشتگ ساخته‌شده داخل همان قالب می‌نشیند.
-            base = machine_rules.compose_caption(post, r, cap.format_hashtags(built["hashtags"]))
+            body = machine_rules.compose_caption(post, r, "")
             footer = cap.footer_text() if hasattr(cap, "footer_text") else ""
-            if footer and footer not in base:
-                base = (base + "\n\n" + footer).strip()
+            suffix = [cap.format_hashtags(built["hashtags"])]
+            if footer and footer not in body:
+                suffix.append(footer)
+            base = cap.fit_caption(body, suffix)
         else:
             seg = None if r.get("only_tags") else machine_rules.apply_caption_segments(post.get("caption") or "", r)
             if r.get("only_tags") and built["hashtags"]:
@@ -87,14 +93,19 @@ def prepare(post: dict, rules: dict | None = None) -> dict:
                 tags = []
             else:
                 base = seg if seg is not None else cap.build_caption(post.get("caption") or "", only_tags=bool(r.get("only_tags")), rules=r)
+            suffix = []
             if tags:
                 line = " ".join("#" + t for t in tags)
                 if line not in base:
                     if "</blockquote>" in base and "#" in base.split("</blockquote>")[0]:
                         base = base.replace("</blockquote>", " " + line + "</blockquote>", 1)
                     else:
-                        base = (base + "\n\n" + cap.format_hashtags(["#" + t for t in tags])).strip()
-        out["caption"] = base[:1024]
+                        suffix.append(cap.format_hashtags(["#" + t for t in tags]))
+            footer = cap.footer_text() if hasattr(cap, "footer_text") else ""
+            if footer and footer not in base and not (r.get("only_tags") and built["hashtags"]):
+                suffix.append(footer)
+            base = cap.fit_caption(base, suffix)
+        out["caption"] = base
     return out
 
 

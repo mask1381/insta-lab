@@ -230,6 +230,7 @@ def prepare_video(
     else:
         maps += ["-map", "0:a:0?"]
 
+    filtered_ok = False
     if vf or audio_path or need_filter:
         cmd += maps
         if vf:
@@ -237,17 +238,20 @@ def prepare_video(
         else:
             cmd += ["-c:v", "copy"]
         cmd += ["-c:a", "aac", "-b:a", "160k", "-ac", "2", "-ar", "44100", "-movflags", "+faststart", out]
-        if _run_ff(cmd, timeout=240) and os.path.getsize(out) > 1000:
+        if _run_ff(cmd, timeout=240) and os.path.isfile(out) and os.path.getsize(out) > 1000:
+            filtered_ok = True
             got = video_meta(out)
             if got.get("has_audio"):
                 return out
+            # ویدیوی بی‌صدا: خروجی کراپ/برش‌خورده معتبر است؛ remux خام آن را دور می‌اندازد.
             log.warning("prepared video still has no audio: %s", out)
 
     # remux + faststart: ویدیوی اینستا اغلب moov ته فایل دارد و تلگرام آن را 1×1 بی‌صدا می‌فرستد
-    for extra in (
+    # اگر فیلتر موفق بوده، remux از فایل خام کراپ/برش را از بین می‌برد؛ مستقیم سراغ صدای سکوت می‌رویم.
+    for extra in (() if filtered_ok else (
         ["-c", "copy", "-movflags", "+faststart", out],
         ["-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", out],
-    ):
+    )):
         cmd = [
             ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
             "-i", path, "-map", "0:v:0", "-map", "0:a:0?",

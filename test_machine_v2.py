@@ -90,3 +90,32 @@ _fb = build_hashtags({"caption": "ただの絵", "hashtags": []}, {"hashtag_syst
 assert _fb["hashtags"] == ["#AnimeArt"] and _fb["fallbackUsed"] and _fb["items"][0]["source"] == "fallback"
 assert build_hashtags(_frieren_post, {"hashtag_override": ["CustomTag"]})["hashtags"] == ["#CustomTag"]
 print("layered hashtag builder frieren dry-run ok")
+
+# ── رگرسیون قرارداد بات↔ماشین ──
+from insta_lab.rules import compose_caption, inclusion_decision as _inc
+from insta_lab import caption as _c2
+# اسم پیج خالی نباید «@» تنها بسازد
+assert compose_caption({"caption": "hi"}, {"source_fields": {"text": True, "page_name": True}}) == "hi"
+# override نامعتبر لایه‌ها را خفه نمی‌کند
+assert build_hashtags({"caption": "x #Real", "hashtags": ["Real"]}, {"hashtag_override": ["", "#", "!!!"]})["hashtags"] == ["#Real"]
+# اولویت اعشاری در کد ack بریده نمی‌شود (مثل پیش‌نمایش)
+assert _inc({"caption": "go"}, {"inclusion_rules": [{"id": "a", "action": "must_go", "words": ["go"], "priority": 7.5}]})["code"] == "must_go:a@7.5"
+# برند بدون فوتر گم نمی‌شود
+_c2.set_caption_cfg({}); _c2.set_footer(""); _c2.set_brand_tag("MyBrand")
+assert _c2.build_caption("hello #x") == "hello #x\n\n#MyBrand"
+assert _c2.build_caption("hello #x", only_tags=True) == "#x\n\n#MyBrand"
+_c2.set_brand_tag("")
+# کپشن بلند: هشتگ blockquote و فوتر سالم، سقف ۱۰۲۴، HTML بسته
+_c2.set_caption_cfg({"hashtag_style": {"mode": "quote", "emoji": "💠"}}); _c2.set_footer("FOOTER_END")
+_long = prepare({"caption": "T\n" + "word " * 400 + " #Tag", "hashtags": ["Tag"],
+                 "media_items": [{"url": "x", "type": "photo"}]},
+                {"source_fields": {"text": True, "hashtags": True}})
+assert len(_long["caption"]) <= 1024 and _long["caption"].endswith("FOOTER_END"), _long["caption"][-120:]
+assert "<blockquote>💠 #Tag</blockquote>" in _long["caption"]
+# تبلیغ: Dry و واقعی یکی؛ must_go از تبلیغ رد می‌شود
+_c2.set_caption_cfg({"ad_detect": {"enabled": True, "patterns": ["giveaway"]}}); _c2.set_footer("")
+_ad_post = {"caption": "big giveaway now", "media_items": [{"url": "x", "type": "photo"}]}
+assert prepare(_ad_post, {})["skip"] == "ad"
+assert prepare(_ad_post, {"inclusion_rules": [{"id": "go", "action": "must_go", "words": ["giveaway"], "priority": 10}]})["ready"]
+_c2.set_caption_cfg({})
+print("contract regressions ok")

@@ -38,7 +38,7 @@ def inclusion_decision(post, rules):
     hits.sort(key=lambda x: (x[0], x[1]), reverse=True)
     prio, _, r = hits[0]
     rid = re.sub(r'[^A-Za-z0-9_-]', '_', str(r.get('id') or 'rule'))[:40]
-    code = f"{r.get('action') or 'must_not_go'}:{rid}@{int(prio)}"
+    code = f"{r.get('action') or 'must_not_go'}:{rid}@{prio:g}"
     return {'ready': r.get('action') == 'must_go', 'code': code, 'rule': r}
 
 def channel_hashtags(post, rules):
@@ -145,7 +145,8 @@ def compose_caption(post, rules, hashtag_html=''):
         if piece:
             out.append(piece)
     if source.get('page_name'):
-        piece = _fmt_post('@' + str(post.get('ownerUsername') or post.get('owner') or ''), ed.get('page_name', 'keep'), post)
+        owner = str(post.get('ownerUsername') or post.get('owner') or '').strip().lstrip('@')
+        piece = _fmt_post('@' + owner, ed.get('page_name', 'keep'), post) if owner else ''
         if piece:
             out.append(piece)
     if source.get('post_link'):
@@ -226,7 +227,9 @@ def build_hashtags(post, rules):
     override = r.get('hashtag_override') or []
     if override:
         add_all([{'tag': t} for t in override], 'manual')
-        return finish(False)
+        # overrideای که هیچ هشتگ معتبری ندارد نباید همهٔ لایه‌ها را خفه کند.
+        if items:
+            return finish(False)
 
     source = r.get('source_fields') if isinstance(r.get('source_fields'), dict) else {}
     caption = post.get('caption') or ''

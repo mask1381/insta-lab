@@ -204,6 +204,12 @@ def test_prepare_video_ffmpeg():
     assert mc.get("has_audio"), mc
     assert mc.get("h") and mc["h"] < 360, mc
     assert 2.0 <= float(mc.get("duration") or 0) <= 3.6, mc
+    # ویدیوی بی‌صدا + کراپ/برش: خروجی نباید به فایل خام برگردد
+    silent_crop = Path(prepare_video(str(vo), crop_side="bottom", crop_pct=25, trim_start_sec=0.5, trim_end_sec=0.5))
+    msc = video_meta(str(silent_crop))
+    assert msc.get("has_audio"), msc
+    assert msc.get("h") and msc["h"] < 240, msc
+    assert float(msc.get("duration") or 0) <= 2.6, msc
     print("test_prepare_video_ffmpeg OK")
 
 
@@ -286,7 +292,9 @@ def test_nexus_profile():
 
 def test_schema_sync():
     import json
-    schema_path = Path(__file__).resolve().parent.parent / "triggeraidabot" / "docs" / "schemas" / "insta.rules.json"
+    schema_path = Path(__file__).resolve().parents[2] / "triggeraidabot-master-local" / "docs" / "schemas" / "insta.rules.json"
+    if not schema_path.exists():
+        schema_path = Path(__file__).resolve().parent.parent / "triggeraidabot" / "docs" / "schemas" / "insta.rules.json"
     if not schema_path.exists():
         return
     bot_keys = set(json.loads(schema_path.read_text(encoding="utf-8"))["keys"].keys())
@@ -299,7 +307,7 @@ def test_schema_sync():
         "keep_lines", "strip_blocks", "strip_label", "tags_from_field", "result_field",
         "hashtag_fallback", "fallback_hashtag", "extra_hashtags", "blocked_hashtags",
         "blocked_patterns", "fixed_caption", "text_replace", "skip_if_ad",
-        "skip_if_all_cjk", "skip_if_caption_matches", "hashtag_mode", "max_hashtags", "topic_mode",
+        "skip_if_all_cjk", "skip_if_caption_matches", "hashtag_mode", "hashtag_override", "max_hashtags", "topic_mode",
     }
     assert bot_keys == expected, {"bot_only": sorted(bot_keys - expected), "machine_only": sorted(expected - bot_keys)}
     print("test_schema_sync OK")
@@ -307,7 +315,9 @@ def test_schema_sync():
 
 def test_ack_contract():
     import json, re
-    cpath = Path(__file__).resolve().parent.parent / "triggeraidabot" / "docs" / "schemas" / "contract.json"
+    cpath = Path(__file__).resolve().parents[2] / "triggeraidabot-master-local" / "docs" / "schemas" / "contract.json"
+    if not cpath.exists():
+        cpath = Path(__file__).resolve().parent.parent / "triggeraidabot" / "docs" / "schemas" / "contract.json"
     if not cpath.exists():
         return
     pats = json.loads(cpath.read_text(encoding="utf-8"))["ack"]["patterns"]
