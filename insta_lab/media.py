@@ -14,7 +14,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from insta_lab import config
 
@@ -59,7 +59,7 @@ _BROWSER_HEADERS = {
 def guess_ext(url: str, default: str = ".jpg") -> str:
     path = url.split("?")[0]
     ext = os.path.splitext(path)[1].lower()
-    if ext in (".jpg", ".jpeg", ".png", ".gif", ".mp4", ".webp"):
+    if ext in (".jpg", ".jpeg", ".png", ".gif", ".mp4", ".webp", ".mov", ".webm", ".m4v"):
         return ext
     return default
 
@@ -103,13 +103,17 @@ def crop_image(path: str, side: str, pct: float) -> str:
         return path
     try:
         with Image.open(path) as img:
+            img = ImageOps.exif_transpose(img)
+            if img.mode not in ("RGB", "L"):
+                img = img.convert("RGB")
             w, h = img.size
             top = int(h * frac) if side in ("top", "both") else 0
             bot = int(h * frac) if side in ("bottom", "both") else 0
             if top + bot >= h - 2:
                 return path
-            img.crop((0, top, w, h - bot)).save(path, "JPEG", quality=90)
-        return path
+            out = os.path.splitext(path)[0] + ".jpg"
+            img.crop((0, top, w, h - bot)).save(out, "JPEG", quality=90)
+        return out
     except Exception:
         return path
 

@@ -210,7 +210,8 @@ def send_one(post, rules, target, when, workdir, *, personal=False) -> tuple:
     if is_ad_text(post.get("caption") or ""):
         return ("skipped", "ad", None)
 
-    caption = build_caption(post.get("caption") or "", only_tags=bool((rules or {}).get("only_tags")), rules=rules)
+    from insta_lab.insta import prepare as _prepare
+    caption = _prepare(post, rules).get("caption") or build_caption(post.get("caption") or "", only_tags=bool((rules or {}).get("only_tags")), rules=rules)
 
     packed = materialize(post, rules, workdir)
     files = packed[0] if isinstance(packed, tuple) else packed
@@ -246,7 +247,7 @@ def run(batch: dict, sink: AckSink) -> int:
     personal = bool(batch.get("personal") or batch.get("mode") == "personal")
     target = "me" if personal else ref["target_chat_id"]
     posts = batch.get("posts") or []
-    rules = batch.get("post_rules") or {}
+    rules = {**(batch.get("channel_rules") or {}), **(batch.get("post_rules") or {})}
     send = batch.get("send") if isinstance(batch.get("send"), dict) else {}
     gap_min = int(send.get("gap_min") or batch.get("schedule_gap_min") or 0)
 
@@ -270,9 +271,10 @@ def run(batch: dict, sink: AckSink) -> int:
                 continue
 
             if dry_run:
-                check = {"ready": True} if post.get("media_items") else {"ready": False, "skip": "no_media"}
+                from insta_lab.insta import prepare
+                check = prepare(post, merge_rules(rules, post))
                 if check.get("ready"):
-                    sink.ack(pos_idx, "sent", "-", "dry")
+                    sink.ack(pos_idx, "sent", check.get("rule_code") or "-", "dry")
                 else:
                     sink.ack(pos_idx, "skipped", check.get("skip"), "-")
                 continue
@@ -286,7 +288,7 @@ def run(batch: dict, sink: AckSink) -> int:
             except Exception as e:
                 log(f"post {pos_idx} crashed: {type(e).__name__}: {e}")
                 status, code, real_when = "failed", type(e).__name__[:40], None
-            sink.ack(pos_idx, status, code, fmt_when(real_when))
+            sink.ack(pos_idx, status, code, fmt_when(real_when) if status == "sent" and real_when else "-")
             time.sleep(SEND_GAP_SECONDS if status == "sent" else 0.2)
             if status == "sent" and key and not personal:
                 sent.add(key)
