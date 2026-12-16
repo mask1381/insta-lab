@@ -42,7 +42,7 @@ _live = prepare(
      "caption_editor": {"title": "bold", "body": "keep", "keywords": "drop", "junk": "drop", "mentions": "underline",
                         "page_name": "strike", "post_link": "link", "coauthors": "italic"}},
 )
-assert "<b>Rain title #MushokuTensei @artist</b>" in _live["caption"], _live
+assert "<b>Rain title</b>" in _live["caption"], _live
 assert "<u>@artist</u>" in _live["caption"] and "<s>@demo</s>" in _live["caption"], _live
 assert "<i>@partner</i>" in _live["caption"] and 'href="https://www.instagram.com/p/ABC123/"' in _live["caption"], _live
 assert "<blockquote>💠 #MushokuTensei</blockquote>" in _live["caption"], _live
@@ -51,7 +51,7 @@ print("source fields + telegram editor ok")
 _cap.set_caption_cfg({"layout": ["hashtags", "footer"], "hashtag_style": {"mode": "quote", "emoji": "💠"}})
 _cap.set_footer("FOOTER")
 _layout = prepare(
-    {"shortcode": "ABC123", "caption": "Rain title\nBody line #AnimeArt @artist", "hashtags": ["AnimeArt"],
+    {"shortcode": "ABC123", "caption": "Rain title\nBody line", "hashtags": ["AnimeArt"],
      "mentions": ["artist"], "ownerUsername": "demo", "media_items": [{"type": "photo", "url": "x"}]},
     {"source_fields": {"text": True, "hashtags": True, "mentions": True},
      "caption_editor": {"title": "bold", "body": "keep", "keywords": "drop", "junk": "drop",
@@ -60,7 +60,7 @@ _layout = prepare(
                         "gap": 0, "custom_text": "✨ New post", "custom_style": "italic"},
      "hashtag_system": {"allowed": [], "map": [], "max": 0}})
 assert _layout["caption"] == ("<blockquote>💠 #AnimeArt</blockquote>\n<b>Rain title</b>\n"
-    "<i>✨ New post</i>\nBody line #AnimeArt @artist\n<u>@artist</u>\nFOOTER"), _layout
+    "<i>✨ New post</i>\nBody line\n<u>@artist</u>\nFOOTER"), _layout
 print("caption layout order+gap+custom ok")
 
 
@@ -166,7 +166,7 @@ _iso = prepare(
      "hashtag_style": {"mode": "quote", "emoji": "✨"},
      "brand_tag": "DemoBrand", "footer_html": "DEMO_FOOTER",
      "caption_text_rules": [], "page_caption_text_rules": []})
-assert _iso["caption"] == "<b>Rain title #AnimeArt</b>\n\n<blockquote>✨ #AnimeArt #DemoBrand</blockquote>\n\nDEMO_FOOTER", _iso
+assert _iso["caption"] == "<b>Rain title</b>\n\n<blockquote>✨ #AnimeArt #DemoBrand</blockquote>\n\nDEMO_FOOTER", _iso
 _iso_empty = prepare(
     {"shortcode": "ISO2", "caption": "Rain title #AnimeArt", "hashtags": ["AnimeArt"],
      "media_items": [{"url": "x", "type": "photo"}]},
@@ -177,3 +177,21 @@ _iso_empty = prepare(
      "brand_tag": "", "footer_html": ""})
 assert "CHANNEL_FOOTER" not in _iso_empty["caption"] and "ChannelBrand" not in _iso_empty["caption"], _iso_empty
 print("per-page caption isolation machine ok")
+
+# تکه‌های واقعی Caption: همان fixture بات — شکافتن متن، هشتگ جدا، چند فیلد همزمان هر تکه.
+from insta_lab.rules import split_caption_pieces as _split_pieces
+_piece_post = {"shortcode": "P1", "caption": "Rain Title #AnimeArt @artist\nSecret body line\nSecond body https://example.test/x\nKeywords: dark, moon\nFollow me for more\n#ExtraTag",
+               "hashtags": ["AnimeArt"], "mentions": ["artist"], "ownerUsername": "demo",
+               "media_items": [{"url": "x", "type": "photo"}]}
+assert [x["kind"] for x in _split_pieces(_piece_post)] == ["title", "body", "body2", "keywords", "junk", "links", "mentions", "page_name", "post_link", "hashtags"], _split_pieces(_piece_post)
+_piece = prepare(_piece_post, {
+    "source_fields": {"text": True, "hashtags": True, "mentions": True, "page_name": False, "post_link": False, "coauthors": False},
+    "caption_editor": {"title": "keep", "body": "keep", "keywords": "keep", "junk": "keep", "mentions": "keep", "hashtags": "keep", "footer": "keep"},
+    "caption_layout": {"order": ["title", "body", "keywords", "junk", "links", "mentions", "hashtags", "footer"], "gap": 1},
+    "caption_pieces": {
+        "title": {"keep": True, "styles": ["bold", "italic"], "font": "font_bold", "emoji": "🎁"},
+        "body": {"keep": True, "styles": ["spoiler", "underline"], "find": "Secret", "replace": "Hidden"},
+        "hashtags": {"keep": True, "styles": ["bold"], "emoji": "✨"}},
+    "hashtag_style": {"mode": "quote", "emoji": "💠"}, "footer_html": "FOOTER", "brand_tag": ""})
+assert _piece["caption"] == "<i><b>🎁 𝐑𝐚𝐢𝐧 𝐓𝐢𝐭𝐥𝐞</b></i>\n\n<tg-spoiler><u>Hidden body line</u></tg-spoiler>\n<tg-spoiler><u>Second body</u></tg-spoiler>\n\nKeywords: dark, moon\n\nFollow me for more\n\nhttps://example.test/x\n\n@artist\n\n<b>✨ <blockquote>💠 #AnimeArt #ExtraTag</blockquote></b>\n\nFOOTER", _piece
+print("caption pieces multi-field machine ok")

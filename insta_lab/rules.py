@@ -212,7 +212,7 @@ def _fmt_html(html_text, action, post):
             'spoiler': f'<tg-spoiler>{t}</tg-spoiler>'}.get(action, t)
 
 
-CAPTION_PIECES = ['title', 'body', 'custom', 'keywords', 'junk', 'mentions',
+CAPTION_PIECES = ['title', 'body', 'custom', 'keywords', 'junk', 'links', 'mentions',
                   'coauthors', 'page_name', 'post_link', 'hashtags', 'footer']
 _CAPTION_STYLES = {'keep', 'drop', 'bold', 'italic', 'underline', 'strike',
                    'quote', 'expand', 'code', 'spoiler', 'link'}
@@ -257,8 +257,140 @@ def _clip_html(s, limit):
             stack.append(name)
     return s + ''.join(f'</{t}>' for t in reversed(stack))
 
-def compose_caption(post, rules, hashtag_html='', footer=''):
-    """«چه چیزی از اینستا بیاید» + ادیت تلگرامی + چیدمان تکه‌ها؛ همان قرارداد پیش‌نمایش مینی‌اپ."""
+
+# ── تکه‌های واقعی Caption (همان قرارداد پیش‌نمایش مینی‌اپ) ──
+# متن خام شکافته می‌شود؛ هر تکه چند فیلد همزمان دارد و هشتگ تکهٔ جداست.
+PIECE_LABELS = {'title': 'تیتر', 'body': 'بدنه', 'custom': 'متن ثابت من', 'keywords': 'کلمه‌های کلیدی',
+                'junk': 'تکهٔ هرز', 'links': 'لینک‌ها', 'mentions': 'منشن‌ها', 'coauthors': 'همکارهای Collab',
+                'page_name': 'اسم پیج', 'post_link': 'لینک پست', 'hashtags': 'هشتگ‌ها', 'footer': 'فوتر'}
+_PIECE_STYLES = {'bold', 'italic', 'underline', 'strike', 'spoiler', 'code', 'quote', 'expand'}
+_PIECE_KIND_RE = re.compile(r'^(title|body\d*|custom|keywords\d*|junk\d*|links|mentions|coauthors|page_name|post_link|hashtags|footer)$')
+
+def piece_base(kind):
+    return re.sub(r'\d+$', '', str(kind or ''))
+
+def norm_caption_pieces(raw):
+    out = {}
+    if not isinstance(raw, dict):
+        return out
+    for kind, v in list(raw.items())[:60]:
+        if not _PIECE_KIND_RE.match(str(kind)) or not isinstance(v, dict):
+            continue
+        href = str(v.get('href') or '')[:500]
+        out[kind] = {
+            'keep': v.get('keep') is not False,
+            'styles': [x for x in dict.fromkeys(v.get('styles') or []) if x in _PIECE_STYLES],
+            'font': v.get('font') if v.get('font') in _FONT_MAPS else '',
+            'emoji': str(v.get('emoji') or '').strip()[:16],
+            'link': bool(v.get('link')),
+            'href': href if re.match(r'https?://', href, re.I) else '',
+            'find': str(v.get('find') or '')[:200],
+            'replace': str(v.get('replace') or '')[:500],
+        }
+    return out
+
+def split_caption_pieces(post, page=None):
+    caption = str((post or {}).get('caption') or '')
+    tags, seen = [], set()
+    for t in list((post or {}).get('hashtags') or []) + re.findall(r'#[^\s#]+', caption):
+        x = clean_hashtag(t)
+        if x and x.casefold() not in seen:
+            seen.add(x.casefold()); tags.append(x)
+    mentions, seen_m = [], set()
+    for m in list((post or {}).get('mentions') or []) + [x[1:] for x in re.findall(r'@[A-Za-z0-9._]+', caption)]:
+        x = '@' + str(m).lstrip('@')
+        if len(x) > 1 and x.casefold() not in seen_m:
+            seen_m.add(x.casefold()); mentions.append(x)
+    links = list(dict.fromkeys(re.findall(r'https?://[^\s)]+', caption)))
+    pieces, counts = [], {}
+    def push(base, text):
+        if not str(text or '').strip():
+            return
+        counts[base] = counts.get(base, 0) + 1
+        kind = f"{base}{counts[base]}" if counts[base] > 1 else base
+        pieces.append({'kind': kind, 'base': base,
+                       'label': PIECE_LABELS[base] + (f" {counts[base]}" if counts[base] > 1 else ''),
+                       'text': str(text).strip()})
+    first = True
+    for raw in caption.splitlines():
+        line = re.sub(r'https?://[^\s)]+', '', raw)
+        line = re.sub(r'#[^\s#]+', '', line)
+        line = re.sub(r'@[A-Za-z0-9._]+', '', line)
+        line = re.sub(r'[ \t]{2,}', ' ', line).strip()
+        if not line:
+            continue
+        low = line.casefold()
+        if _JUNK.search(line):
+            push('junk', line)
+        elif low.startswith(('keywords:', 'keyword:', 'tags:')) or (line.count(',') >= 4 and len(line) > 40 and not re.search(r'[.!؟?]$', line)):
+            push('keywords', line)
+        elif first:
+            push('title', line); first = False
+        else:
+            push('body', line)
+    if links:
+        push('links', '\n'.join(links))
+    if mentions:
+        push('mentions', ' '.join(mentions))
+    coauthors = ['@' + str(u.get('username')) for u in ((post or {}).get('coauthorProducers') or []) if isinstance(u, dict) and u.get('username')]
+    if coauthors:
+        push('coauthors', ' '.join(coauthors))
+    owner = str((post or {}).get('ownerUsername') or (page or {}).get('username') or '').strip().lstrip('@')
+    if owner:
+        push('page_name', '@' + owner)
+    if (post or {}).get('shortcode'):
+        push('post_link', 'پست اینستاگرام')
+    if tags:
+        push('hashtags', ' '.join(tags))
+    return pieces
+
+_PIECE_WRAP = [('bold', 'b'), ('italic', 'i'), ('underline', 'u'), ('strike', 's'),
+               ('code', 'code'), ('spoiler', 'tg-spoiler'), ('quote', 'blockquote'), ('expand', 'blockquote expandable')]
+
+def apply_piece_fields(html_text, rule, post):
+    out = str(html_text or '')
+    if not out:
+        return ''
+    for style, tag in _PIECE_WRAP:
+        if style in (rule.get('styles') or []):
+            out = f"<{tag}>{out}</{tag.split(' ')[0]}>"
+    if rule.get('link'):
+        url = rule.get('href') or _post_url(post)
+        if url:
+            out = f'<a href="{html.escape(url)}">{out}</a>'
+    return out
+
+def _transform_piece_text(text, rule):
+    t = str(text or '')
+    if rule.get('find'):
+        needle, out, i = rule['find'].casefold(), '', 0
+        while True:
+            j = t.casefold().find(needle, i)
+            if j < 0:
+                out += t[i:]; break
+            out += t[i:j] + (rule.get('replace') or '')
+            i = j + len(rule['find'])
+        t = out
+    if rule.get('font'):
+        t = unicode_font(t, rule['font'])
+    return t
+
+def _format_hashtag_piece(text, style):
+    joined = str(text or '').strip()
+    if not joined:
+        return ''
+    st = style if isinstance(style, dict) else {}
+    mode = st.get('mode') if st.get('mode') in ('plain', 'quote', 'expand') else 'plain'
+    emoji = str(st.get('emoji') or '').strip()[:16]
+    inner = f"{html.escape(emoji)} {joined}" if emoji else joined
+    if mode == 'quote':
+        return f'<blockquote>{inner}</blockquote>'
+    if mode == 'expand':
+        return f'<blockquote expandable>{inner}</blockquote>'
+    return inner
+
+def compose_caption(post, rules, hashtag_html='', footer='', hashtags=None, hashtag_style=None):
+    """تکه‌های واقعی Caption + چند فیلد همزمان هر تکه؛ همان قرارداد پیش‌نمایش مینی‌اپ."""
     r = rules or {}
     source = r.get('source_fields') if isinstance(r.get('source_fields'), dict) else {}
     editor = r.get('caption_editor') if isinstance(r.get('caption_editor'), dict) else {}
@@ -267,50 +399,94 @@ def compose_caption(post, rules, hashtag_html='', footer=''):
           'mentions': 'keep', 'page_name': 'keep', 'post_link': 'link', 'coauthors': 'keep',
           'hashtags': 'keep', 'footer': 'keep', **legacy, **editor}
     layout = norm_caption_layout(r.get('caption_layout'))
-    caption = post.get('caption') or ''
-    piece = {}
-    if source.get('text', True) and not r.get('only_tags'):
-        segs = segment_caption(caption)
-        for name in ('title', 'body', 'keywords', 'junk'):
-            text = '\n'.join(segs[name])
-            if not source.get('hashtags', True):
-                text = re.sub(r'#[^\s#]+', '', text).strip()
-            piece[name] = _fmt_html(apply_caption_text_rules(text, r.get('caption_text_rules'), r.get('page_caption_text_rules'), post), ed.get(name, 'keep'), post)
-    if not r.get('only_tags') and layout['custom_text'].strip():
-        piece['custom'] = _fmt_html(apply_caption_text_rules(layout['custom_text'], r.get('caption_text_rules'), r.get('page_caption_text_rules'), post), layout['custom_style'], post)
-    if source.get('mentions'):
-        mentions = []
-        for m in list(post.get('mentions') or []) + [x[1:] for x in re.findall(r'@[A-Za-z0-9._]+', caption)]:
-            x = '@' + str(m).lstrip('@')
-            if x not in mentions:
-                mentions.append(x)
-        piece['mentions'] = _fmt_post(' '.join(mentions), ed.get('mentions', 'keep'), post)
-    if source.get('coauthors'):
-        names = ['@' + str(u.get('username')) for u in (post.get('coauthorProducers') or []) if isinstance(u, dict) and u.get('username')]
-        piece['coauthors'] = _fmt_post(' '.join(names), ed.get('coauthors', 'keep'), post)
-    if source.get('page_name'):
-        owner = str(post.get('ownerUsername') or post.get('owner') or '').strip().lstrip('@')
-        if owner:
-            piece['page_name'] = _fmt_post('@' + owner, ed.get('page_name', 'keep'), post)
-    if source.get('post_link'):
-        piece['post_link'] = _fmt_post('پست اینستاگرام', ed.get('post_link', 'link'), post)
-    if hashtag_html and ed.get('hashtags') != 'drop':
-        piece['hashtags'] = hashtag_html
-    if footer and ed.get('footer') != 'drop':
-        piece['footer'] = footer
-    sep = '\n' * (layout['gap'] + 1)
-    ordered = [(k, piece[k]) for k in layout['order'] if piece.get(k)]
-    final = sep.join(h for _, h in ordered)
+    only_tags = bool(r.get('only_tags'))
+    explicit = norm_caption_pieces(r.get('caption_pieces'))
+    tag_text = ' '.join(hashtags) if hashtags is not None else re.sub(r'<[^>]+>', '', hashtag_html or '').strip()
+
+    def default_keep(base):
+        if base in ('title', 'body', 'keywords', 'junk'):
+            return source.get('text', True) and not only_tags and ed.get(base) != 'drop'
+        if base == 'custom':
+            return not only_tags and bool(layout['custom_text'].strip())
+        if base == 'mentions':
+            return bool(source.get('mentions'))
+        if base == 'coauthors':
+            return bool(source.get('coauthors'))
+        if base == 'page_name':
+            return bool(source.get('page_name'))
+        if base == 'post_link':
+            return bool(source.get('post_link'))
+        if base == 'links':
+            return source.get('text', True) and not only_tags
+        if base == 'hashtags':
+            return ed.get('hashtags') != 'drop'
+        if base == 'footer':
+            return ed.get('footer') != 'drop'
+        return True
+
+    def rule_of(kind):
+        base = piece_base(kind)
+        v = layout['custom_style'] if base == 'custom' else ed.get(base)
+        dflt = {'keep': default_keep(base),
+                'styles': [v] if v in _PIECE_STYLES else [],
+                'font': '', 'emoji': '', 'link': v == 'link', 'href': '', 'find': '', 'replace': ''}
+        ex = explicit.get(kind) or explicit.get(base)
+        return {**dflt, **ex} if ex else dflt
+
+    raw_pieces = [x for x in split_caption_pieces(post) if x['base'] != 'hashtags']
+    raw_pieces.append({'kind': 'custom', 'base': 'custom', 'label': PIECE_LABELS['custom'], 'text': layout['custom_text'].strip()})
+    raw_pieces.append({'kind': 'hashtags', 'base': 'hashtags', 'label': PIECE_LABELS['hashtags'], 'text': tag_text})
+    raw_pieces.append({'kind': 'footer', 'base': 'footer', 'label': PIECE_LABELS['footer'], 'text': str(footer or '')})
+    pieces = [{**x, 'rule': rule_of(x['kind'])} for x in raw_pieces]
+
+    def render(x):
+        rule = x['rule']
+        if not rule['keep'] or not str(x['text'] or '').strip():
+            return ''
+        if x['base'] == 'hashtags':
+            # اگر هشتگ آمادهٔ HTML آمده و فیلد متنی نیست، همان را نگه دار.
+            if hashtag_html and not isinstance(hashtag_style, dict) and not rule['find'] and not rule['font']:
+                out = hashtag_html
+            else:
+                out = _format_hashtag_piece(_transform_piece_text(x['text'], rule), hashtag_style)
+        elif x['base'] == 'footer':
+            out = str(x['text']).replace(rule['find'], rule.get('replace') or '') if rule['find'] else str(x['text'])
+        else:
+            t = _transform_piece_text(x['text'], rule)
+            out = apply_caption_text_rules(t, r.get('caption_text_rules'), r.get('page_caption_text_rules'), post)
+        if rule['emoji'] and out:
+            out = f"{html.escape(rule['emoji'])} {out}"
+        return apply_piece_fields(out, rule, post)
+
+    by_base = {}
+    for x in pieces:
+        by_base.setdefault(x['base'], []).append(x)
+    ordered = []
+    for base in layout['order']:
+        for x in by_base.get(base, []):
+            h = render(x)
+            if h:
+                ordered.append((x['kind'], base, h))
+
+    def join_ordered():
+        out = ''
+        for i, (k, base, h) in enumerate(ordered):
+            if i:
+                out += '\n' if base == ordered[i - 1][1] and base in ('body', 'keywords', 'junk') else '\n' * (layout['gap'] + 1)
+            out += h
+        return out
+
+    final = join_ordered()
     # کپشن بلند: بلندترین تکهٔ معمولی بریده می‌شود؛ هشتگ و فوتر هرگز بریده نمی‌شوند.
     while len(final) > 1024:
-        cand = [i for i, (k, h) in enumerate(ordered) if k not in ('hashtags', 'footer') and len(h) > 40]
+        cand = [i for i, (k, base, h) in enumerate(ordered) if base not in ('hashtags', 'footer') and len(h) > 40]
         if not cand:
             final = _clip_html(final, 1024)
             break
-        i = max(cand, key=lambda j: len(ordered[j][1]))
-        k, h = ordered[i]
-        ordered[i] = (k, _clip_html(h, max(40, len(h) - (len(final) - 1024))))
-        final = sep.join(x for _, x in ordered)
+        i = max(cand, key=lambda j: len(ordered[j][2]))
+        k, base, h = ordered[i]
+        ordered[i] = (k, base, _clip_html(h, max(40, len(h) - (len(final) - 1024))))
+        final = join_ordered()
     return final
 
 # ── هشتگ‌ساز لایه‌ای (همان قرارداد پیش‌نمایش مینی‌اپ) ──

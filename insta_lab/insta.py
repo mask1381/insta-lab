@@ -75,12 +75,12 @@ def prepare(post: dict, rules: dict | None = None) -> dict:
             # علامت در گزارش/ack: هشتگ عمومی گذاشته شد، حدس زده نشد.
             out["rule_code"] = (out.get("rule_code") + "+hashtag_fallback") if out.get("rule_code") else "hashtag_fallback"
         tags = [t.lstrip("#") for t in built["hashtags"]]
-        if isinstance(r.get("source_fields"), dict) or isinstance(r.get("caption_editor"), dict) or isinstance(r.get("caption_layout"), dict):
+        if isinstance(r.get("source_fields"), dict) or isinstance(r.get("caption_editor"), dict) or isinstance(r.get("caption_layout"), dict) or isinstance(r.get("caption_pieces"), dict):
             # قرارداد مینی‌اپ: منبع ساده + ادیت تلگرامی + چیدمان تکه‌ها؛
             # هشتگ و فوتر هم تکه‌اند و با ترتیب و فاصلهٔ انتخاب کاربر می‌نشینند.
             footer = str(r["footer_html"]) if "footer_html" in r else (cap.footer_text() if hasattr(cap, "footer_text") else "")
             style_cfg = {"hashtag_style": r["hashtag_style"]} if isinstance(r.get("hashtag_style"), dict) else None
-            base = machine_rules.compose_caption(post, r, cap.format_hashtags(built["hashtags"], style_cfg), footer)
+            base = machine_rules.compose_caption(post, r, cap.format_hashtags(built["hashtags"], style_cfg), footer, hashtags=built["hashtags"], hashtag_style=r.get("hashtag_style"))
         else:
             seg = None if r.get("only_tags") else machine_rules.apply_caption_segments(post.get("caption") or "", r)
             if r.get("only_tags") and built["hashtags"]:
