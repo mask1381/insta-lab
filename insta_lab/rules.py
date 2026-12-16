@@ -110,52 +110,106 @@ def _fmt_post(text, action, post):
         'spoiler': f'<tg-spoiler>{t}</tg-spoiler>',
     }.get(action, t)
 
-def compose_caption(post, rules, hashtag_html=''):
-    """«چه چیزی از اینستا بیاید» + ادیت تلگرامی هر تکه؛ همان قرارداد پیش‌نمایش مینی‌اپ."""
+CAPTION_PIECES = ['title', 'body', 'custom', 'keywords', 'junk', 'mentions',
+                  'coauthors', 'page_name', 'post_link', 'hashtags', 'footer']
+_CAPTION_STYLES = {'keep', 'drop', 'bold', 'italic', 'underline', 'strike',
+                   'quote', 'expand', 'code', 'spoiler', 'link'}
+
+def norm_caption_layout(raw):
+    r = raw if isinstance(raw, dict) else {}
+    order = []
+    for k in r.get('order') or []:
+        if k in CAPTION_PIECES and k not in order:
+            order.append(k)
+    order += [k for k in CAPTION_PIECES if k not in order]
+    gap = r.get('gap')
+    return {
+        'order': order,
+        'gap': gap if gap in (0, 1, 2) else 1,
+        'custom_text': str(r.get('custom_text') or '')[:500],
+        'custom_style': r.get('custom_style') if r.get('custom_style') in _CAPTION_STYLES else 'keep',
+    }
+
+def _clip_html(s, limit):
+    s = str(s or '')
+    if len(s) <= limit:
+        return s
+    s = s[:max(0, limit - 96)]
+    if s.rfind('<') > s.rfind('>'):
+        s = s[:s.rfind('<')]
+    if s.rfind('&') > s.rfind(';'):
+        s = s[:s.rfind('&')]
+    # بستن تگ‌های باز، مثل clipHtml بات
+    stack = []
+    for m in re.finditer(r'</?([a-z][a-z0-9-]*)\b[^>]*>', s, re.I):
+        name = m.group(1).lower()
+        if name in ('br', 'hr', 'img'):
+            continue
+        if m.group(0).startswith('</'):
+            if name in stack:
+                while stack and stack[-1] != name:
+                    stack.pop()
+                if stack:
+                    stack.pop()
+        else:
+            stack.append(name)
+    return s + ''.join(f'</{t}>' for t in reversed(stack))
+
+def compose_caption(post, rules, hashtag_html='', footer=''):
+    """«چه چیزی از اینستا بیاید» + ادیت تلگرامی + چیدمان تکه‌ها؛ همان قرارداد پیش‌نمایش مینی‌اپ."""
     r = rules or {}
     source = r.get('source_fields') if isinstance(r.get('source_fields'), dict) else {}
     editor = r.get('caption_editor') if isinstance(r.get('caption_editor'), dict) else {}
     legacy = r.get('caption_segments') if isinstance(r.get('caption_segments'), dict) else {}
     ed = {'title': 'keep', 'body': 'keep', 'keywords': 'drop', 'junk': 'drop',
           'mentions': 'keep', 'page_name': 'keep', 'post_link': 'link', 'coauthors': 'keep',
-          **legacy, **editor}
+          'hashtags': 'keep', 'footer': 'keep', **legacy, **editor}
+    layout = norm_caption_layout(r.get('caption_layout'))
     caption = post.get('caption') or ''
-    out = []
+    piece = {}
     if source.get('text', True) and not r.get('only_tags'):
         segs = segment_caption(caption)
         for name in ('title', 'body', 'keywords', 'junk'):
             text = '\n'.join(segs[name])
             if not source.get('hashtags', True):
                 text = re.sub(r'#[^\s#]+', '', text).strip()
-            piece = _fmt_post(text, ed.get(name, 'keep'), post)
-            if piece:
-                out.append(piece)
+            piece[name] = _fmt_post(text, ed.get(name, 'keep'), post)
+    if not r.get('only_tags') and layout['custom_text'].strip():
+        piece['custom'] = _fmt_post(layout['custom_text'], layout['custom_style'], post)
     if source.get('mentions'):
         mentions = []
         for m in list(post.get('mentions') or []) + [x[1:] for x in re.findall(r'@[A-Za-z0-9._]+', caption)]:
             x = '@' + str(m).lstrip('@')
             if x not in mentions:
                 mentions.append(x)
-        piece = _fmt_post(' '.join(mentions), ed.get('mentions', 'keep'), post)
-        if piece:
-            out.append(piece)
+        piece['mentions'] = _fmt_post(' '.join(mentions), ed.get('mentions', 'keep'), post)
     if source.get('coauthors'):
         names = ['@' + str(u.get('username')) for u in (post.get('coauthorProducers') or []) if isinstance(u, dict) and u.get('username')]
-        piece = _fmt_post(' '.join(names), ed.get('coauthors', 'keep'), post)
-        if piece:
-            out.append(piece)
+        piece['coauthors'] = _fmt_post(' '.join(names), ed.get('coauthors', 'keep'), post)
     if source.get('page_name'):
         owner = str(post.get('ownerUsername') or post.get('owner') or '').strip().lstrip('@')
-        piece = _fmt_post('@' + owner, ed.get('page_name', 'keep'), post) if owner else ''
-        if piece:
-            out.append(piece)
+        if owner:
+            piece['page_name'] = _fmt_post('@' + owner, ed.get('page_name', 'keep'), post)
     if source.get('post_link'):
-        piece = _fmt_post('پست اینستاگرام', ed.get('post_link', 'link'), post)
-        if piece:
-            out.append(piece)
-    if hashtag_html:
-        out.append(hashtag_html)
-    return '\n\n'.join(out)
+        piece['post_link'] = _fmt_post('پست اینستاگرام', ed.get('post_link', 'link'), post)
+    if hashtag_html and ed.get('hashtags') != 'drop':
+        piece['hashtags'] = hashtag_html
+    if footer and ed.get('footer') != 'drop':
+        piece['footer'] = footer
+    sep = '\n' * (layout['gap'] + 1)
+    ordered = [(k, piece[k]) for k in layout['order'] if piece.get(k)]
+    final = sep.join(h for _, h in ordered)
+    # کپشن بلند: بلندترین تکهٔ معمولی بریده می‌شود؛ هشتگ و فوتر هرگز بریده نمی‌شوند.
+    while len(final) > 1024:
+        cand = [i for i, (k, h) in enumerate(ordered) if k not in ('hashtags', 'footer') and len(h) > 40]
+        if not cand:
+            final = _clip_html(final, 1024)
+            break
+        i = max(cand, key=lambda j: len(ordered[j][1]))
+        k, h = ordered[i]
+        ordered[i] = (k, _clip_html(h, max(40, len(h) - (len(final) - 1024))))
+        final = sep.join(x for _, x in ordered)
+    return final
 
 # ── هشتگ‌ساز لایه‌ای (همان قرارداد پیش‌نمایش مینی‌اپ) ──
 HASHTAG_SOURCE_LABELS = {

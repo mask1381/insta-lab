@@ -47,6 +47,22 @@ assert "<u>@artist</u>" in _live["caption"] and "<s>@demo</s>" in _live["caption
 assert "<i>@partner</i>" in _live["caption"] and 'href="https://www.instagram.com/p/ABC123/"' in _live["caption"], _live
 assert "<blockquote>💠 #MushokuTensei</blockquote>" in _live["caption"], _live
 print("source fields + telegram editor ok")
+# Caption layout: order + gap + custom text — same fixture as bot preview test.
+_cap.set_caption_cfg({"layout": ["hashtags", "footer"], "hashtag_style": {"mode": "quote", "emoji": "💠"}})
+_cap.set_footer("FOOTER")
+_layout = prepare(
+    {"shortcode": "ABC123", "caption": "Rain title\nBody line #AnimeArt @artist", "hashtags": ["AnimeArt"],
+     "mentions": ["artist"], "ownerUsername": "demo", "media_items": [{"type": "photo", "url": "x"}]},
+    {"source_fields": {"text": True, "hashtags": True, "mentions": True},
+     "caption_editor": {"title": "bold", "body": "keep", "keywords": "drop", "junk": "drop",
+                        "mentions": "underline", "hashtags": "keep", "footer": "keep"},
+     "caption_layout": {"order": ["hashtags", "title", "custom", "body", "mentions", "footer"],
+                        "gap": 0, "custom_text": "✨ New post", "custom_style": "italic"},
+     "hashtag_system": {"allowed": [], "map": [], "max": 0}})
+assert _layout["caption"] == ("<blockquote>💠 #AnimeArt</blockquote>\n<b>Rain title</b>\n"
+    "<i>✨ New post</i>\nBody line #AnimeArt @artist\n<u>@artist</u>\nFOOTER"), _layout
+print("caption layout order+gap+custom ok")
+
 
 # هشتگ‌ساز لایه‌ای: نمونهٔ کامل چندزبانهٔ Frieren بدون هیچ هشتگی (نمونهٔ امین)
 from insta_lab.rules import build_hashtags
