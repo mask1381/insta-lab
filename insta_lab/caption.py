@@ -1,7 +1,8 @@
 """
 موتور کپشن Insta Lab — کانال-اگنوستیک.
 
-پایه: کپشن پست از batch. چیدمان/تبلیغ/فوتر هم از batch می‌آید (همان قرارداد بات).
+پایه: کپشن پست از batch. چیدمان/تبلیغ از batch می‌آید (همان قرارداد بات).
+فوتر فقط دست AIDA Assistant است؛ ماشین هیچ فوتر نمی‌سازد و footer_html بچ قدیمی نادیده گرفته می‌شود.
 ماشین هویت ندارد.
 """
 
@@ -27,8 +28,9 @@ DEFAULT_AD_PATTERNS = [
 
 
 def set_footer(footer: str) -> None:
+    # فوتر فقط دست AIDA Assistant است؛ ماشین هیچ فوتر نمی‌سازد و footer_html بچ قدیمی نادیده گرفته می‌شود.
     global _FOOTER
-    _FOOTER = str(footer or "").strip()
+    _FOOTER = ""
 
 
 def set_brand_tag(tag: str) -> None:

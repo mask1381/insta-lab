@@ -52,7 +52,7 @@ IG_COOKIE = os.getenv("IG_COOKIE", "").strip()  # (اختیاری) کوکی‌ه
 # سیم‌کشی یک‌جا از batch — قلبِ کانال-اگنوستیک
 # ─────────────────────────────────────────
 def env_config(batch: dict | None) -> dict:
-    """از batch: branch، تارگت، فوتر/برند. خروجی: کپی کوچکِ مرجع برای ران."""
+    """از batch: branch، تارگت، برند. خروجی: کپی کوچکِ مرجع برای ران."""
     batch = batch or {}
     set_branch(batch.get("branch") or batch.get("channel") or "")
     if batch.get("target_chat_id"):
@@ -60,7 +60,8 @@ def env_config(batch: dict | None) -> dict:
         TG_CHAT_ID = str(batch["target_chat_id"])
 
     from insta_lab import caption
-    caption.set_footer(str(batch.get("footer_html") or batch.get("footer") or ""))
+    # فوتر فقط دست AIDA Assistant است؛ ماشین هیچ فوتر نمی‌سازد و footer_html بچ قدیمی نادیده گرفته می‌شود.
+    caption.set_footer("")
     caption.set_brand_tag(str(batch.get("brand_tag") or ""))
     caption.set_caption_cfg(batch.get("caption") if isinstance(batch.get("caption"), dict) else {})
 

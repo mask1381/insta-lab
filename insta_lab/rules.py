@@ -278,6 +278,8 @@ def norm_caption_pieces(raw):
     for kind, v in list(raw.items())[:60]:
         if not _PIECE_KIND_RE.match(str(kind)) or not isinstance(v, dict):
             continue
+        if piece_base(kind) == 'footer':
+            continue  # فوتر فقط دست AIDA Assistant است؛ ماشین هیچ فوتر نمی‌سازد و footer_html بچ قدیمی نادیده گرفته می‌شود.
         href = str(v.get('href') or '')[:500]
         out[kind] = {
             'keep': v.get('keep') is not False,
@@ -394,6 +396,7 @@ def _format_hashtag_piece(text, style):
 
 def compose_caption(post, rules, hashtag_html='', footer='', hashtags=None, hashtag_style=None):
     """تکه‌های واقعی Caption + چند فیلد همزمان هر تکه؛ همان قرارداد پیش‌نمایش مینی‌اپ."""
+    footer = ''  # فوتر فقط دست AIDA Assistant است؛ ماشین هیچ فوتر نمی‌سازد و footer_html بچ قدیمی نادیده گرفته می‌شود.
     r = rules or {}
     source = r.get('source_fields') if isinstance(r.get('source_fields'), dict) else {}
     editor = r.get('caption_editor') if isinstance(r.get('caption_editor'), dict) else {}
@@ -424,7 +427,7 @@ def compose_caption(post, rules, hashtag_html='', footer='', hashtags=None, hash
         if base == 'hashtags':
             return ed.get('hashtags') != 'drop'
         if base == 'footer':
-            return ed.get('footer') != 'drop'
+            return False
         return True
 
     def rule_of(kind):
@@ -440,11 +443,16 @@ def compose_caption(post, rules, hashtag_html='', footer='', hashtags=None, hash
     raw_pieces = [x for x in split_caption_pieces(post) if x['base'] in _useful and x['base'] != 'hashtags']
     raw_pieces.append({'kind': 'custom', 'base': 'custom', 'label': PIECE_LABELS['custom'], 'text': layout['custom_text'].strip()})
     raw_pieces.append({'kind': 'hashtags', 'base': 'hashtags', 'label': PIECE_LABELS['hashtags'], 'text': tag_text})
-    raw_pieces.append({'kind': 'footer', 'base': 'footer', 'label': PIECE_LABELS['footer'], 'text': str(footer or '')})
+    raw_pieces.append({'kind': 'footer', 'base': 'footer', 'label': PIECE_LABELS['footer'], 'text': ''})
     pieces = [{**x, 'rule': rule_of(x['kind'])} for x in raw_pieces]
 
-    def render(x):
-        rule = x['rule']
+    def render(x, strip_quote=False):
+        # strip_quote برای ادغام بدنه‌هاست: فقط Blockquote تکه برداشته
+        # می‌شود و بقیهٔ قالب همان تکه سر جایش می‌ماند.
+        rule = {**x['rule'],
+                'styles': [s for s in (x['rule'].get('styles') or [])
+                           if s not in ('quote', 'expand')]} \
+            if strip_quote else x['rule']
         if not rule['keep'] or not str(x['text'] or '').strip():
             return ''
         if x['base'] == 'hashtags':
@@ -470,12 +478,39 @@ def compose_caption(post, rules, hashtag_html='', footer='', hashtags=None, hash
     by_base = {}
     for x in pieces:
         by_base.setdefault(x['base'], []).append(x)
-    ordered = []
+    raw_ordered = []
     for base in layout['order']:
         for x in by_base.get(base, []):
             h = render(x)
-            if h:
-                ordered.append((x['kind'], base, h))
+            if not h:
+                continue
+            # فقط تکهٔ بدنه با Blockquote/Expandable قابل ادغام است؛ هشتگ و
+            # بقیهٔ تکه‌ها هرگز وارد ادغام نمی‌شوند و رشته را قطع می‌کنند.
+            quoted = base == 'body' and bool(
+                {'quote', 'expand'} & set(x['rule'].get('styles') or []))
+            raw_ordered.append((x['kind'], base, h, quoted,
+                                render(x, strip_quote=True) if quoted else ''))
+    # بدنه‌های پشت‌سرهمِ Blockquote/Expandable یک Blockquote جمع‌شونده
+    # می‌شوند و پاراگراف‌ها با خط خالی جدا می‌مانند؛ بدنهٔ تنها دقیقاً همان
+    # قالبی را می‌گیرد که برایش تنظیم شده است (همان قرارداد لایو بات).
+    ordered = []
+    i = 0
+    while i < len(raw_ordered):
+        if not raw_ordered[i][3]:
+            ordered.append(raw_ordered[i][:3])
+            i += 1
+            continue
+        j = i
+        while j < len(raw_ordered) and raw_ordered[j][3]:
+            j += 1
+        group = raw_ordered[i:j]
+        if len(group) == 1:
+            ordered.append(group[0][:3])
+        else:
+            inner = '\n\n'.join(x[4] or x[2] for x in group)
+            ordered.append((group[0][0], 'body',
+                            f'<blockquote expandable>{inner}</blockquote>'))
+        i = j
 
     def join_ordered():
         out = ''

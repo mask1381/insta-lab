@@ -115,13 +115,13 @@ def t_caption_only_tags():
     check("does not contain 'Hello'", "Hello" not in result)
 
 def t_caption_brand_footer():
-    print("[6] caption: brand_tag + footer اضافه می‌شوند")
+    print("[6] caption: brand_tag اضافه می‌شود؛ فوتر نه (فقط AIDA Assistant)")
     import insta_lab.caption as cap
     cap.set_brand_tag("MyChannel")
     cap.set_footer("🔗 t.me/mychannel")
     result = cap.build_caption("Test post #anime")
     check("brand tag present", "#MyChannel" in result)
-    check("footer present", "t.me/mychannel" in result)
+    check("footer absent", "t.me/mychannel" not in result)
     check("length <= 1024", len(result) <= 1024)
     # reset
     cap.set_brand_tag("")

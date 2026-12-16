@@ -28,7 +28,7 @@ from insta_lab import caption as _cap
 _cap.set_caption_cfg({"layout": ["hashtags", "footer"], "hashtag_style": {"mode": "quote", "emoji": "💠"}})
 _cap.set_footer("FOOTER")
 _aniwall = prepare({"caption": "raw junk caption #MushokuTensei #ErisBoreasGreyrat", "media_items": [{"type": "photo", "url": "x"}]}, {"only_tags": True, "caption_segments": {"title": "keep", "body": "keep", "keywords": "drop", "junk": "drop"}})
-assert _aniwall["caption"] == "<blockquote>💠 #MushokuTensei #ErisBoreasGreyrat</blockquote>\n\nFOOTER", _aniwall
+assert _aniwall["caption"] == "<blockquote>💠 #MushokuTensei #ErisBoreasGreyrat</blockquote>", _aniwall  # بدون فوتر
 print("aniwall hashtag blockquote dry-run ok")
 
 # Source fields + Telegram editor: same contract as mini-app live preview.
@@ -60,7 +60,7 @@ _layout = prepare(
                         "gap": 0, "custom_text": "✨ New post", "custom_style": "italic"},
      "hashtag_system": {"allowed": [], "map": [], "max": 0}})
 assert _layout["caption"] == ("<blockquote>💠 #AnimeArt</blockquote>\n<b>Rain title</b>\n"
-    "<i>✨ New post</i>\nBody line\n<u>@artist</u>\nFOOTER"), _layout
+    "<i>✨ New post</i>\nBody line\n<u>@artist</u>"), _layout  # بدون فوتر
 print("caption layout order+gap+custom ok")
 
 
@@ -97,7 +97,7 @@ _cap.set_caption_cfg({"layout": ["hashtags", "footer"], "hashtag_style": {"mode"
 _cap.set_footer("FOOTER")
 _frieren = prepare(_frieren_post, {"only_tags": True,
     "source_fields": {"text": False, "hashtags": True, "mentions": False, "page_name": False, "post_link": False, "coauthors": False}})
-assert _frieren["caption"] == "<blockquote>💠 #FrierenBeyondJourneysEnd #Fern #Frieren</blockquote>\n\nFOOTER", _frieren
+assert _frieren["caption"] == "<blockquote>💠 #FrierenBeyondJourneysEnd #Fern #Frieren</blockquote>", _frieren  # بدون فوتر
 assert "Christmas" not in _frieren["caption"] and "クリスマス" not in _frieren["caption"]
 # لایه‌ها: کلمه کلیدی، alt/اسم پیج، عمومی با علامت، اصلاح دستی
 assert build_hashtags({"caption": "art\nKeywords: dark elf, moonlight", "hashtags": []}, {})["hashtags"] == ["#DarkElf", "#Moonlight"]
@@ -126,7 +126,7 @@ _c2.set_caption_cfg({"hashtag_style": {"mode": "quote", "emoji": "💠"}}); _c2.
 _long = prepare({"caption": "T\n" + "word " * 400 + " #Tag", "hashtags": ["Tag"],
                  "media_items": [{"url": "x", "type": "photo"}]},
                 {"source_fields": {"text": True, "hashtags": True}})
-assert len(_long["caption"]) <= 1024 and _long["caption"].endswith("FOOTER_END"), _long["caption"][-120:]
+assert len(_long["caption"]) <= 1024 and "FOOTER_END" not in _long["caption"], _long["caption"][-120:]
 assert "<blockquote>💠 #Tag</blockquote>" in _long["caption"]
 # تبلیغ: Dry و واقعی یکی؛ must_go از تبلیغ رد می‌شود
 _c2.set_caption_cfg({"ad_detect": {"enabled": True, "patterns": ["giveaway"]}}); _c2.set_footer("")
@@ -166,7 +166,7 @@ _iso = prepare(
      "hashtag_style": {"mode": "quote", "emoji": "✨"},
      "brand_tag": "DemoBrand", "footer_html": "DEMO_FOOTER",
      "caption_text_rules": [], "page_caption_text_rules": []})
-assert _iso["caption"] == "<b>Rain title</b>\n\n<blockquote>✨ #AnimeArt #DemoBrand</blockquote>\n\nDEMO_FOOTER", _iso
+assert _iso["caption"] == "<b>Rain title</b>\n\n<blockquote>✨ #AnimeArt #DemoBrand</blockquote>", _iso  # footer_html نادیده
 _iso_empty = prepare(
     {"shortcode": "ISO2", "caption": "Rain title #AnimeArt", "hashtags": ["AnimeArt"],
      "media_items": [{"url": "x", "type": "photo"}]},
@@ -193,11 +193,40 @@ _piece = prepare(_piece_post, {
         "body": {"keep": True, "styles": ["spoiler", "underline"], "find": "Secret", "replace": "Hidden"},
         "hashtags": {"keep": True, "styles": ["bold"], "emoji": "✨"}},
     "hashtag_style": {"mode": "quote", "emoji": "💠"}, "footer_html": "FOOTER", "brand_tag": ""})
-assert _piece["caption"] == "<i><b>🎁 𝐑𝐚𝐢𝐧 𝐓𝐢𝐭𝐥𝐞</b></i>\n\n<tg-spoiler><u>Hidden body line</u></tg-spoiler>\n<tg-spoiler><u>Second body</u></tg-spoiler>\n\n<a href=\"https://example.test/x\">https://example.test/x</a>\n\n@artist\n\n<b>✨ <blockquote>💠 #AnimeArt #ExtraTag</blockquote></b>\n\nFOOTER", _piece
+assert _piece["caption"] == "<i><b>🎁 𝐑𝐚𝐢𝐧 𝐓𝐢𝐭𝐥𝐞</b></i>\n\n<tg-spoiler><u>Hidden body line</u></tg-spoiler>\n<tg-spoiler><u>Second body</u></tg-spoiler>\n\n<a href=\"https://example.test/x\">https://example.test/x</a>\n\n@artist\n\n<b>✨ <blockquote>💠 #AnimeArt #ExtraTag</blockquote></b>", _piece  # بدون فوتر
 print("caption pieces multi-field machine ok")
 
+# بدنه‌های پشت‌سرهمِ Blockquote/Expandable یک Blockquote جمع‌شونده می‌شوند؛
+# قالب هر تکه می‌ماند، تکهٔ ساده رشته را قطع می‌کند، بدنهٔ تنها همان قالب
+# تنظیم‌شده است و هشتگ جدا می‌ماند (همان fixture لایو بات).
+from insta_lab.rules import compose_caption as _compose
+_merge_post = {"shortcode": "M1", "caption": "Title\nPara one\nPara two\nPara three",
+               "hashtags": ["Tag"], "ownerUsername": "demo",
+               "media_items": [{"url": "x", "type": "photo"}]}
+def _merge(pieces, post=_merge_post):
+    return _compose(post, {
+        "source_fields": {"text": True, "hashtags": True},
+        "caption_layout": {"order": ["title", "body", "hashtags", "footer"], "gap": 1},
+        "caption_pieces": pieces},
+        footer="FOOTER", hashtags=["#Tag"],
+        hashtag_style={"mode": "quote", "emoji": "💠"})
+assert _merge({"body": {"keep": True, "styles": ["quote", "bold"], "emoji": "🌙"}}) == \
+    "Title\n\n<blockquote expandable><b>🌙 Para one</b>\n\n<b>🌙 Para two</b>\n\n<b>🌙 Para three</b></blockquote>\n\n<blockquote>💠 #Tag</blockquote>"
+assert _merge({"body": {"keep": True, "styles": ["quote", "bold"]},
+               "body2": {"keep": True, "styles": ["expand", "italic"]},
+               "body3": {"keep": True, "styles": ["quote"], "font": "font_bold"}}) == \
+    "Title\n\n<blockquote expandable><b>Para one</b>\n\n<i>Para two</i>\n\n𝐏𝐚𝐫𝐚 𝐭𝐡𝐫𝐞𝐞</blockquote>\n\n<blockquote>💠 #Tag</blockquote>"
+assert _merge({"body": {"keep": True, "styles": ["quote"]},
+               "body2": {"keep": True, "styles": []},
+               "body3": {"keep": True, "styles": ["quote"]}}) == \
+    "Title\n\n<blockquote>Para one</blockquote>\nPara two\n<blockquote>Para three</blockquote>\n\n<blockquote>💠 #Tag</blockquote>"
+assert _merge({"body": {"keep": True, "styles": ["quote"]}},
+              post={**_merge_post, "caption": "Title\nOnly para"}) == \
+    "Title\n\n<blockquote>Only para</blockquote>\n\n<blockquote>💠 #Tag</blockquote>"
+print("body blockquote merge machine ok")
+
 # نمونهٔ خبر اسکرین امین: تیتر فونت تزئینی + Bold+Italic، بدنه Blockquote،
-# لینک با متن دلخواه، هشتگ جدا و فوتر درختی — همان خروجی لایو بات.
+# لینک با متن دلخواه و هشتگ جدا؛ فوتر درختی بچ قدیمی نادیده گرفته می‌شود.
 _news = prepare({"shortcode": "SAMPLE", "ownerUsername": "demo",
     "caption": "New Region Preview I - New Federation: Sierra Buffalo, Coming Soon!\nDiscover the environments and events of the new region!\nhttps://example.com/read-full-article\n#WutheringWaves #News",
     "hashtags": [], "mentions": [], "media_items": [{"url": "x", "type": "photo"}]}, {
@@ -213,7 +242,7 @@ _news = prepare({"shortcode": "SAMPLE", "ownerUsername": "demo",
 assert "<i><b>𝒩ℯ𝓌 ℛℯℊ𝒾ℴ𝓃" in _news["caption"], _news
 assert "<blockquote>Discover the environments and events of the new region!</blockquote>" in _news["caption"], _news
 assert '🔗 <a href="https://example.com/read-full-article">ℛℯ𝒶𝒹 ℱ𝓊𝓁𝓁 𝒜𝓇𝓉𝒾𝒸𝓁ℯ</a>' in _news["caption"], _news
-assert "#WutheringWaves #News" in _news["caption"] and "THE GACHAVERSE" in _news["caption"], _news
+assert "#WutheringWaves #News" in _news["caption"] and "THE GACHAVERSE" not in _news["caption"], _news
 _tags_only = prepare({"shortcode": "SAMPLE", "caption": "#AnimeArt #Wallpaper", "hashtags": [],
     "media_items": [{"url": "x", "type": "photo"}]},
     {"source_fields": {"text": True, "hashtags": True}, "hashtag_style": {"mode": "plain", "emoji": ""}, "footer_html": "", "brand_tag": ""})

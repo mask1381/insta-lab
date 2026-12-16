@@ -38,12 +38,12 @@ def test_caption():
     # فقط هشتگ
     out2 = caption.build_caption("hello #art #good", only_tags=True)
     assert out2 == "#art #good", repr(out2)
-    # سقف ۱۰۲۴ + برند + فوتر
+    # سقف ۱۰۲۴ + برند؛ فوتر قدیمی نادیده گرفته می‌شود (فقط AIDA Assistant)
     caption.set_brand_tag("Wall")
     caption.set_footer("FOOTER")
     out3 = caption.build_caption("#" + "X" * 1200)
     assert len(out3) <= caption.config.MAX_TG_CAPTION_LEN if hasattr(caption, "config") else True
-    assert out3.endswith("FOOTER")
+    assert "FOOTER" not in out3
     assert "#Wall" in out3
     caption.set_brand_tag("")
     caption.set_footer("")
@@ -95,7 +95,7 @@ def test_caption_layout_and_ads():
         "strip": [],
     })
     short = caption.build_caption("OH MY GOD\n\n#WutheringWaves")
-    assert "OH MY GOD" in short and "TREE" in short and "#WutheringWaves" in short
+    assert "OH MY GOD" in short and "TREE" not in short and "#WutheringWaves" in short
     long = caption.build_caption("Lily is cute\n\nA long essay about the livestream that goes on and on about Shorekeeper and the community reaction to the story.\n\n#WutheringWaves")
     assert "<b>Lily is cute</b>" in long
     assert caption.is_ad_text("Create a stage for a chance to win giveaway tickets")
@@ -150,7 +150,7 @@ def test_hub_shape():
     })
     set_footer("FOOTER")
     out = build_caption("LILY GACHA ANIMATION\n#WutheringWaves #wuwa #kurogames", rules={"topic_mode": "auto"})
-    assert out.endswith("FOOTER") and "#WutheringWaves" in out and "#kurogames" not in out.lower()
+    assert "FOOTER" not in out and "#WutheringWaves" in out and "#kurogames" not in out.lower()
     assert "#Lily" not in out
     assert "𝐿𝐼𝐿𝑌" in out or "\U0001d441" in out
     news = build_caption(
@@ -221,6 +221,7 @@ def test_env_config():
     assert config.get_branch() == "Chan"
     assert config.TG_CHAT_ID == "123"
     assert caption.get_brand_tag() == "B"
+    assert caption.footer_text() == ""  # footer_html بچ قدیمی نادیده گرفته می‌شود
     print("test_env_config OK")
 
 
@@ -249,7 +250,7 @@ def test_nexus_profile():
     assert "<blockquote expandable>" in out and "Kyoko Hori" in out, out
     assert "<i>Song: Winter Wonderland</i>" in out, out
     assert "#Horimiya" in out and "#RomanceAnime" not in out, out
-    assert "THE LABS" in out
+    assert "THE LABS" not in out  # فوتر فقط دست AIDA Assistant است
     jp = "日本語だけのキャプション です"
     assert evaluate({"caption": jp, "media_items": [{"url": "u", "type": "photo"}]}, rules)["skip"] == "cjk"
     spam = "BEST ANIME TO WATCH FOR BEGINNERS\nTVアニメ"
@@ -263,7 +264,7 @@ def test_nexus_profile():
     assert "<b>Mushoku Tensei takes 1</b>" in news, news
     assert "Follow" not in news and "@24hranimenews" not in news, news
     assert "#MushokuTenseiJoblessReincarnation" in news and "#ReZero" in news, news
-    assert "AnimeNews" not in news.replace("THE LABS", "")
+    assert "AnimeNews" not in news
     amv = caption.build_caption(
         "He's so crazy\nAnime Details ✨:\nFirefly Wedding is an anime.\n#hotarunoyomeiri #fireflywedding #animeedit",
         rules={"split_title": True, "own_hashtags": True, "extra_hashtags": ["AMV"], "blocked_hashtags": ["anime", "animeedit", "edit"], "blocked_patterns": ["edit$"]},
