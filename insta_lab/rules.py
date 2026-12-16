@@ -110,6 +110,108 @@ def _fmt_post(text, action, post):
         'spoiler': f'<tg-spoiler>{t}</tg-spoiler>',
     }.get(action, t)
 
+# فونت‌های تزئینی یونیکد (سبک تیتر و بخش‌های نمونهٔ Redeem Code) — قالب متن، نه محتوا.
+_FONT_MAPS = {
+    'font_bold': (0x1D400, 0x1D41A, 0x1D7CE, {}),
+    'font_italic': (0x1D434, 0x1D44E, None, {'h': 0x210E}),
+    'font_script': (0x1D49C, 0x1D4B6, None, {'B': 0x212C, 'E': 0x2130, 'F': 0x2131, 'H': 0x210B, 'I': 0x2110, 'L': 0x2112, 'M': 0x2133, 'R': 0x211B, 'e': 0x212F, 'g': 0x210A, 'o': 0x2134}),
+    'font_fraktur': (0x1D504, 0x1D51E, None, {'C': 0x212D, 'H': 0x210C, 'I': 0x2111, 'R': 0x211C, 'Z': 0x2128}),
+    'font_sans': (0x1D5D4, 0x1D5EE, 0x1D7EC, {}),
+    'font_mono': (0x1D670, 0x1D68A, 0x1D7F6, {}),
+    'font_double': (0x1D538, 0x1D552, 0x1D7D8, {'C': 0x2102, 'H': 0x210D, 'N': 0x2115, 'P': 0x2119, 'Q': 0x211A, 'R': 0x211D, 'Z': 0x2124}),
+}
+def unicode_font(text, action):
+    m = _FONT_MAPS.get(action)
+    if not m:
+        return str(text or '')
+    out = []
+    for ch in str(text or ''):
+        if ch in m[3]:
+            out.append(chr(m[3][ch]))
+        elif 'A' <= ch <= 'Z':
+            out.append(chr(m[0] + ord(ch) - 65))
+        elif 'a' <= ch <= 'z':
+            out.append(chr(m[1] + ord(ch) - 97))
+        elif m[2] and '0' <= ch <= '9':
+            out.append(chr(m[2] + ord(ch) - 48))
+        else:
+            out.append(ch)
+    return ''.join(out)
+
+_TEXT_TAGS = {'bold': 'b', 'italic': 'i', 'underline': 'u', 'strike': 's', 'code': 'code',
+              'spoiler': 'tg-spoiler', 'quote': 'blockquote', 'expand': 'blockquote expandable'}
+_TEXT_ACTIONS = set(_TEXT_TAGS) | set(_FONT_MAPS) | {'link', 'delete', 'replace'}
+def norm_caption_text_rules(raw):
+    out = []
+    for r in (raw or [])[:100] if isinstance(raw, list) else []:
+        if not isinstance(r, dict):
+            continue
+        find = str(r.get('find') or '').strip()[:200]
+        if not find:
+            continue
+        href = str(r.get('href') or '')[:500]
+        out.append({'id': str(r.get('id') or ''), 'find': find,
+                    'action': r.get('action') if r.get('action') in _TEXT_ACTIONS else 'bold',
+                    'replace': str(r.get('replace') or '')[:500],
+                    'href': href if re.match(r'https?://', href, re.I) else '',
+                    'emoji': str(r.get('emoji') or '')[:16],
+                    'enabled': r.get('enabled') is not False})
+    return out
+
+def apply_caption_text_rules(text, channel_rules, page_rules, post):
+    """قانون ادیت متن روی متن خام؛ قانون پیج بر قانون کانال با همان کلمه برنده است."""
+    merged = {}
+    for r in norm_caption_text_rules(channel_rules) + norm_caption_text_rules(page_rules):
+        if r['enabled']:
+            merged[r['find'].casefold()] = r
+    rules = sorted(merged.values(), key=lambda r: -len(r['find']))
+    parts = [(str(text or ''), False)]
+    for r in rules:
+        nxt = []
+        for t, is_html in parts:
+            if is_html:
+                nxt.append((t, True)); continue
+            low, needle, i = t.casefold(), r['find'].casefold(), 0
+            while True:
+                j = low.find(needle, i)
+                if j < 0:
+                    nxt.append((t[i:], False)); break
+                if j > i:
+                    nxt.append((t[i:j], False))
+                hit = t[j:j + len(r['find'])]
+                if r['action'] == 'delete':
+                    out = ''
+                elif r['action'] == 'replace':
+                    out = html.escape(r['replace'])
+                elif r['action'] == 'link':
+                    out = f'<a href="{html.escape(r["href"] or _post_url(post))}">{html.escape(hit)}</a>'
+                elif r['action'] in _FONT_MAPS:
+                    out = html.escape(unicode_font(hit, r['action']))
+                elif r['action'] in _TEXT_TAGS:
+                    tag = _TEXT_TAGS[r['action']]
+                    out = f'<{tag}>{html.escape(hit)}</{tag.split(" ")[0]}>'
+                else:
+                    out = html.escape(hit)
+                if r['emoji'] and out:
+                    out = f'{html.escape(r["emoji"])} {out}'
+                nxt.append((out, True))
+                i = j + len(r['find'])
+        parts = nxt
+    return ''.join(t if is_html else html.escape(t) for t, is_html in parts)
+
+def _fmt_html(html_text, action, post):
+    t = str(html_text or '').strip()
+    if not t or action == 'drop':
+        return ''
+    if action == 'link':
+        url = _post_url(post)
+        return f'<a href="{html.escape(url)}">{t}</a>' if url else t
+    return {'bold': f'<b>{t}</b>', 'italic': f'<i>{t}</i>', 'underline': f'<u>{t}</u>',
+            'strike': f'<s>{t}</s>', 'quote': f'<blockquote>{t}</blockquote>',
+            'expand': f'<blockquote expandable>{t}</blockquote>', 'code': f'<code>{t}</code>',
+            'spoiler': f'<tg-spoiler>{t}</tg-spoiler>'}.get(action, t)
+
+
 CAPTION_PIECES = ['title', 'body', 'custom', 'keywords', 'junk', 'mentions',
                   'coauthors', 'page_name', 'post_link', 'hashtags', 'footer']
 _CAPTION_STYLES = {'keep', 'drop', 'bold', 'italic', 'underline', 'strike',
@@ -173,9 +275,9 @@ def compose_caption(post, rules, hashtag_html='', footer=''):
             text = '\n'.join(segs[name])
             if not source.get('hashtags', True):
                 text = re.sub(r'#[^\s#]+', '', text).strip()
-            piece[name] = _fmt_post(text, ed.get(name, 'keep'), post)
+            piece[name] = _fmt_html(apply_caption_text_rules(text, r.get('caption_text_rules'), r.get('page_caption_text_rules'), post), ed.get(name, 'keep'), post)
     if not r.get('only_tags') and layout['custom_text'].strip():
-        piece['custom'] = _fmt_post(layout['custom_text'], layout['custom_style'], post)
+        piece['custom'] = _fmt_html(apply_caption_text_rules(layout['custom_text'], r.get('caption_text_rules'), r.get('page_caption_text_rules'), post), layout['custom_style'], post)
     if source.get('mentions'):
         mentions = []
         for m in list(post.get('mentions') or []) + [x[1:] for x in re.findall(r'@[A-Za-z0-9._]+', caption)]:

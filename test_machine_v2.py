@@ -135,3 +135,45 @@ assert prepare(_ad_post, {})["skip"] == "ad"
 assert prepare(_ad_post, {"inclusion_rules": [{"id": "go", "action": "must_go", "words": ["giveaway"], "priority": 10}]})["ready"]
 _c2.set_caption_cfg({})
 print("contract regressions ok")
+
+# ادیت خود متن Caption: همان fixture بات — فونت تزئینی، ایموجی بخش، سانسور، جایگزینی؛ قانون پیج بر کانال برنده است.
+_cap.set_caption_cfg({}); _cap.set_footer("")
+_text = prepare(
+    {"shortcode": "R1", "caption": "Redeem Code\nRewards: 100 Gems\nSecret word here",
+     "media_items": [{"url": "x", "type": "photo"}]},
+    {"source_fields": {"text": True, "hashtags": False},
+     "caption_editor": {"title": "keep", "body": "keep", "keywords": "drop", "junk": "drop", "hashtags": "drop", "footer": "drop"},
+     "caption_layout": {"order": ["title", "body"], "gap": 1},
+     "caption_text_rules": [
+         {"id": "c1", "find": "Redeem Code", "action": "font_bold", "emoji": "🎁"},
+         {"id": "c2", "find": "Rewards", "action": "font_script", "emoji": "🏆"},
+         {"id": "c3", "find": "Gems", "action": "bold"}],
+     "page_caption_text_rules": [
+         {"id": "p1", "find": "Secret", "action": "spoiler"},
+         {"id": "p2", "find": "Gems", "action": "replace", "replace": "Primogems"}]})
+assert _text["caption"] == "🎁 𝐑𝐞𝐝𝐞𝐞𝐦 𝐂𝐨𝐝𝐞\n\n🏆 ℛℯ𝓌𝒶𝓇𝒹𝓈: 100 Primogems\n<tg-spoiler>Secret</tg-spoiler> word here", _text
+print("caption text editor ok")
+
+# تنظیم هر پیج در بچ بر تنظیم کانال برنده است؛ همان fixture پیش‌نمایش بات.
+_cap.set_caption_cfg({"hashtag_style": {"mode": "plain", "emoji": ""}})
+_cap.set_footer("CHANNEL_FOOTER"); _cap.set_brand_tag("ChannelBrand")
+_iso = prepare(
+    {"shortcode": "ISO1", "caption": "Rain title #AnimeArt", "hashtags": ["AnimeArt"],
+     "ownerUsername": "demo", "media_items": [{"url": "x", "type": "photo"}]},
+    {"source_fields": {"text": True, "hashtags": True},
+     "caption_editor": {"title": "bold", "hashtags": "keep", "footer": "keep"},
+     "caption_layout": {"order": ["title", "hashtags", "footer"], "gap": 1},
+     "hashtag_style": {"mode": "quote", "emoji": "✨"},
+     "brand_tag": "DemoBrand", "footer_html": "DEMO_FOOTER",
+     "caption_text_rules": [], "page_caption_text_rules": []})
+assert _iso["caption"] == "<b>Rain title #AnimeArt</b>\n\n<blockquote>✨ #AnimeArt #DemoBrand</blockquote>\n\nDEMO_FOOTER", _iso
+_iso_empty = prepare(
+    {"shortcode": "ISO2", "caption": "Rain title #AnimeArt", "hashtags": ["AnimeArt"],
+     "media_items": [{"url": "x", "type": "photo"}]},
+    {"source_fields": {"text": True, "hashtags": True},
+     "caption_editor": {"title": "keep", "hashtags": "keep", "footer": "keep"},
+     "caption_layout": {"order": ["title", "hashtags", "footer"], "gap": 1},
+     "hashtag_style": {"mode": "plain", "emoji": ""},
+     "brand_tag": "", "footer_html": ""})
+assert "CHANNEL_FOOTER" not in _iso_empty["caption"] and "ChannelBrand" not in _iso_empty["caption"], _iso_empty
+print("per-page caption isolation machine ok")

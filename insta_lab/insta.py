@@ -65,7 +65,7 @@ def prepare(post: dict, rules: dict | None = None) -> dict:
     out = evaluate(post, rules)
     if out["ready"]:
         r = dict(rules or {})
-        if cap.get_brand_tag() and not r.get("brand_tag"):
+        if "brand_tag" not in r and cap.get_brand_tag():
             r["brand_tag"] = cap.get_brand_tag()
         built = machine_rules.build_hashtags(post, r)
         out["hashtags"] = built["hashtags"]
@@ -78,13 +78,14 @@ def prepare(post: dict, rules: dict | None = None) -> dict:
         if isinstance(r.get("source_fields"), dict) or isinstance(r.get("caption_editor"), dict) or isinstance(r.get("caption_layout"), dict):
             # قرارداد مینی‌اپ: منبع ساده + ادیت تلگرامی + چیدمان تکه‌ها؛
             # هشتگ و فوتر هم تکه‌اند و با ترتیب و فاصلهٔ انتخاب کاربر می‌نشینند.
-            footer = cap.footer_text() if hasattr(cap, "footer_text") else ""
-            base = machine_rules.compose_caption(post, r, cap.format_hashtags(built["hashtags"]), footer)
+            footer = str(r["footer_html"]) if "footer_html" in r else (cap.footer_text() if hasattr(cap, "footer_text") else "")
+            style_cfg = {"hashtag_style": r["hashtag_style"]} if isinstance(r.get("hashtag_style"), dict) else None
+            base = machine_rules.compose_caption(post, r, cap.format_hashtags(built["hashtags"], style_cfg), footer)
         else:
             seg = None if r.get("only_tags") else machine_rules.apply_caption_segments(post.get("caption") or "", r)
             if r.get("only_tags") and built["hashtags"]:
-                base = cap.format_hashtags(built["hashtags"])
-                footer = cap.footer_text() if hasattr(cap, "footer_text") else ""
+                base = cap.format_hashtags(built["hashtags"], {"hashtag_style": r["hashtag_style"]} if isinstance(r.get("hashtag_style"), dict) else None)
+                footer = str(r["footer_html"]) if "footer_html" in r else (cap.footer_text() if hasattr(cap, "footer_text") else "")
                 if footer and footer not in base:
                     base = (base + "\n\n" + footer).strip()
                 tags = []
@@ -97,8 +98,8 @@ def prepare(post: dict, rules: dict | None = None) -> dict:
                     if "</blockquote>" in base and "#" in base.split("</blockquote>")[0]:
                         base = base.replace("</blockquote>", " " + line + "</blockquote>", 1)
                     else:
-                        suffix.append(cap.format_hashtags(["#" + t for t in tags]))
-            footer = cap.footer_text() if hasattr(cap, "footer_text") else ""
+                        suffix.append(cap.format_hashtags(["#" + t for t in tags], {"hashtag_style": r["hashtag_style"]} if isinstance(r.get("hashtag_style"), dict) else None))
+            footer = str(r["footer_html"]) if "footer_html" in r else (cap.footer_text() if hasattr(cap, "footer_text") else "")
             if footer and footer not in base and not (r.get("only_tags") and built["hashtags"]):
                 suffix.append(footer)
             base = cap.fit_caption(base, suffix)
