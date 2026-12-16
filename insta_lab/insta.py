@@ -60,33 +60,33 @@ def prepare(post: dict, rules: dict | None = None) -> dict:
     """ارزیابی + ساخت کپشن. هنوز دانلود نمی‌کند (سریع‌ترین رد)."""
     out = evaluate(post, rules)
     if out["ready"]:
-        r = rules or {}
-        tags = machine_rules.channel_hashtags(post, r)
+        r = dict(rules or {})
+        if cap.get_brand_tag() and not r.get("brand_tag"):
+            r["brand_tag"] = cap.get_brand_tag()
+        built = machine_rules.build_hashtags(post, r)
+        out["hashtags"] = built["hashtags"]
+        out["hashtag_items"] = built["items"]
+        out["hashtag_fallback"] = built["fallbackUsed"]
+        if built["fallbackUsed"]:
+            # علامت در گزارش/ack: هشتگ عمومی گذاشته شد، حدس زده نشد.
+            out["rule_code"] = (out.get("rule_code") + "+hashtag_fallback") if out.get("rule_code") else "hashtag_fallback"
+        tags = [t.lstrip("#") for t in built["hashtags"]]
         if isinstance(r.get("source_fields"), dict) or isinstance(r.get("caption_editor"), dict):
-            # قرارداد تازهٔ مینی‌اپ: منبع ساده + ادیت تلگرامی؛ هشتگ کانال داخل همان قالب هشتگ می‌نشیند.
-            source = r.get("source_fields") or {}
-            own = []
-            if source.get("hashtags", True) or r.get("only_tags"):
-                seen = set()
-                for t in list(post.get("hashtags") or []) + [x[1:] for x in __import__('re').findall(r'#[^\s#]+', post.get("caption") or "")]:
-                    tag = "#" + str(t).lstrip("#")
-                    if tag.casefold() not in seen:
-                        seen.add(tag.casefold()); own.append(tag)
-            if cap.get_brand_tag():
-                tag = "#" + cap.get_brand_tag()
-                if tag.casefold() not in {x.casefold() for x in own}:
-                    own.append(tag)
-            for t in tags:
-                tag = "#" + t
-                if tag.casefold() not in {x.casefold() for x in own}:
-                    own.append(tag)
-            base = machine_rules.compose_caption(post, r, cap.format_hashtags(own))
+            # قرارداد تازهٔ مینی‌اپ: منبع ساده + ادیت تلگرامی؛ هشتگ ساخته‌شده داخل همان قالب می‌نشیند.
+            base = machine_rules.compose_caption(post, r, cap.format_hashtags(built["hashtags"]))
             footer = cap.footer_text() if hasattr(cap, "footer_text") else ""
             if footer and footer not in base:
                 base = (base + "\n\n" + footer).strip()
         else:
             seg = None if r.get("only_tags") else machine_rules.apply_caption_segments(post.get("caption") or "", r)
-            base = seg if seg is not None else cap.build_caption(post.get("caption") or "", only_tags=bool(r.get("only_tags")), rules=r)
+            if r.get("only_tags") and built["hashtags"]:
+                base = cap.format_hashtags(built["hashtags"])
+                footer = cap.footer_text() if hasattr(cap, "footer_text") else ""
+                if footer and footer not in base:
+                    base = (base + "\n\n" + footer).strip()
+                tags = []
+            else:
+                base = seg if seg is not None else cap.build_caption(post.get("caption") or "", only_tags=bool(r.get("only_tags")), rules=r)
             if tags:
                 line = " ".join("#" + t for t in tags)
                 if line not in base:

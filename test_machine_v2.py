@@ -47,3 +47,46 @@ assert "<u>@artist</u>" in _live["caption"] and "<s>@demo</s>" in _live["caption
 assert "<i>@partner</i>" in _live["caption"] and 'href="https://www.instagram.com/p/ABC123/"' in _live["caption"], _live
 assert "<blockquote>💠 #MushokuTensei</blockquote>" in _live["caption"], _live
 print("source fields + telegram editor ok")
+
+# هشتگ‌ساز لایه‌ای: نمونهٔ کامل چندزبانهٔ Frieren بدون هیچ هشتگی (نمونهٔ امین)
+from insta_lab.rules import build_hashtags
+_frieren_caption = """クリスマス！メリークリスマス！－第3話 🎄✨
+《葬送のフリーレン－フェルン＆フリーレン》
+「フリーレン様、起きてください。クリスマスの旅ですよ」
+『……あと五分』
+千年生きても、クリスマスの朝だけは弟子に勝てない師匠でした。
+さぁ、メリークリスマス～～！🎄✨
+
+Christmas! Merry Christmas! – Episode 3 🎄✨
+Frieren: Beyond Journey’s End – Fern & Frieren
+”Ms. Frieren, please wake up. It‘s our Christmas trip.“
+”...Five more minutes.“
+Even after a thousand years, on Christmas morning the master still couldn‘t win against her apprentice.
+Now, Merry Christmas～～! 🎄✨
+
+크리스마스! 메리 크리스마스!－제3화 🎄✨
+《장송의 프리렌－페른 & 프리렌》
+”프리렌 님, 일어나세요. 크리스마스 여행이에요.“
+
+聖誕！聖誕節快樂！－第3集 🎄✨
+《葬送的芙莉蓮－菲倫＆芙莉蓮》
+「芙莉蓮大人，請起床。是聖誕旅行喔」"""
+_frieren_post = {"caption": _frieren_caption, "hashtags": [], "ownerUsername": "demo.page",
+                 "media_items": [{"type": "photo", "url": "x"}]}
+_built = build_hashtags(_frieren_post, {"only_tags": True})
+assert _built["hashtags"] == ["#FrierenBeyondJourneysEnd", "#Fern", "#Frieren"], _built
+assert all(x["source"] == "title" for x in _built["items"]), _built
+assert not _built["fallbackUsed"]
+_cap.set_caption_cfg({"layout": ["hashtags", "footer"], "hashtag_style": {"mode": "quote", "emoji": "💠"}})
+_cap.set_footer("FOOTER")
+_frieren = prepare(_frieren_post, {"only_tags": True,
+    "source_fields": {"text": False, "hashtags": True, "mentions": False, "page_name": False, "post_link": False, "coauthors": False}})
+assert _frieren["caption"] == "<blockquote>💠 #FrierenBeyondJourneysEnd #Fern #Frieren</blockquote>\n\nFOOTER", _frieren
+assert "Christmas" not in _frieren["caption"] and "クリスマス" not in _frieren["caption"]
+# لایه‌ها: کلمه کلیدی، alt/اسم پیج، عمومی با علامت، اصلاح دستی
+assert build_hashtags({"caption": "art\nKeywords: dark elf, moonlight", "hashtags": []}, {})["hashtags"] == ["#DarkElf", "#Moonlight"]
+assert build_hashtags({"caption": "ただの絵", "hashtags": [], "alt": "", "ownerUsername": "moon.artist"}, {})["items"][0]["source"] == "alt"
+_fb = build_hashtags({"caption": "ただの絵", "hashtags": []}, {"hashtag_system": {"fallback": ["AnimeArt"]}})
+assert _fb["hashtags"] == ["#AnimeArt"] and _fb["fallbackUsed"] and _fb["items"][0]["source"] == "fallback"
+assert build_hashtags(_frieren_post, {"hashtag_override": ["CustomTag"]})["hashtags"] == ["#CustomTag"]
+print("layered hashtag builder frieren dry-run ok")
