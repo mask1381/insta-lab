@@ -43,8 +43,8 @@ _live = prepare(
                         "page_name": "strike", "post_link": "link", "coauthors": "italic"}},
 )
 assert "<b>Rain title</b>" in _live["caption"], _live
-assert "<u>@artist</u>" in _live["caption"] and "<s>@demo</s>" in _live["caption"], _live
-assert "<i>@partner</i>" in _live["caption"] and 'href="https://www.instagram.com/p/ABC123/"' in _live["caption"], _live
+assert "<u>@artist</u>" in _live["caption"] and "@demo" not in _live["caption"], _live
+assert "<i>@partner</i>" in _live["caption"], _live
 assert "<blockquote>💠 #MushokuTensei</blockquote>" in _live["caption"], _live
 print("source fields + telegram editor ok")
 # Caption layout: order + gap + custom text — same fixture as bot preview test.
@@ -193,5 +193,29 @@ _piece = prepare(_piece_post, {
         "body": {"keep": True, "styles": ["spoiler", "underline"], "find": "Secret", "replace": "Hidden"},
         "hashtags": {"keep": True, "styles": ["bold"], "emoji": "✨"}},
     "hashtag_style": {"mode": "quote", "emoji": "💠"}, "footer_html": "FOOTER", "brand_tag": ""})
-assert _piece["caption"] == "<i><b>🎁 𝐑𝐚𝐢𝐧 𝐓𝐢𝐭𝐥𝐞</b></i>\n\n<tg-spoiler><u>Hidden body line</u></tg-spoiler>\n<tg-spoiler><u>Second body</u></tg-spoiler>\n\nKeywords: dark, moon\n\nFollow me for more\n\nhttps://example.test/x\n\n@artist\n\n<b>✨ <blockquote>💠 #AnimeArt #ExtraTag</blockquote></b>\n\nFOOTER", _piece
+assert _piece["caption"] == "<i><b>🎁 𝐑𝐚𝐢𝐧 𝐓𝐢𝐭𝐥𝐞</b></i>\n\n<tg-spoiler><u>Hidden body line</u></tg-spoiler>\n<tg-spoiler><u>Second body</u></tg-spoiler>\n\n<a href=\"https://example.test/x\">https://example.test/x</a>\n\n@artist\n\n<b>✨ <blockquote>💠 #AnimeArt #ExtraTag</blockquote></b>\n\nFOOTER", _piece
 print("caption pieces multi-field machine ok")
+
+# نمونهٔ خبر اسکرین امین: تیتر فونت تزئینی + Bold+Italic، بدنه Blockquote،
+# لینک با متن دلخواه، هشتگ جدا و فوتر درختی — همان خروجی لایو بات.
+_news = prepare({"shortcode": "SAMPLE", "ownerUsername": "demo",
+    "caption": "New Region Preview I - New Federation: Sierra Buffalo, Coming Soon!\nDiscover the environments and events of the new region!\nhttps://example.com/read-full-article\n#WutheringWaves #News",
+    "hashtags": [], "mentions": [], "media_items": [{"url": "x", "type": "photo"}]}, {
+    "source_fields": {"text": True, "hashtags": True, "mentions": False, "coauthors": False},
+    "caption_layout": {"order": ["title", "body", "links", "hashtags", "footer"], "gap": 1},
+    "caption_pieces": {
+        "title": {"keep": True, "styles": ["bold", "italic"], "font": "font_script"},
+        "body": {"keep": True, "styles": ["quote"]},
+        "links": {"keep": True, "styles": [], "font": "font_script", "emoji": "🔗", "label": "Read Full Article"}},
+    "hashtag_style": {"mode": "plain", "emoji": ""},
+    "footer_html": "<b>THE GACHAVERSE</b> ›\n│\n├─ 📰 <a href=\"https://example.com/news\">Gacha News</a>\n└─ 🎨 <a href=\"https://example.com/art\">Art Archive</a>",
+    "brand_tag": ""})
+assert "<i><b>𝒩ℯ𝓌 ℛℯℊ𝒾ℴ𝓃" in _news["caption"], _news
+assert "<blockquote>Discover the environments and events of the new region!</blockquote>" in _news["caption"], _news
+assert '🔗 <a href="https://example.com/read-full-article">ℛℯ𝒶𝒹 ℱ𝓊𝓁𝓁 𝒜𝓇𝓉𝒾𝒸𝓁ℯ</a>' in _news["caption"], _news
+assert "#WutheringWaves #News" in _news["caption"] and "THE GACHAVERSE" in _news["caption"], _news
+_tags_only = prepare({"shortcode": "SAMPLE", "caption": "#AnimeArt #Wallpaper", "hashtags": [],
+    "media_items": [{"url": "x", "type": "photo"}]},
+    {"source_fields": {"text": True, "hashtags": True}, "hashtag_style": {"mode": "plain", "emoji": ""}, "footer_html": "", "brand_tag": ""})
+assert "#AnimeArt #Wallpaper" in _tags_only["caption"], _tags_only
+print("news sample exact machine ok")

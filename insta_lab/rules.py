@@ -284,6 +284,7 @@ def norm_caption_pieces(raw):
             'emoji': str(v.get('emoji') or '').strip()[:16],
             'link': bool(v.get('link')),
             'href': href if re.match(r'https?://', href, re.I) else '',
+            'label': str(v.get('label') or '')[:200],
             'find': str(v.get('find') or '')[:200],
             'replace': str(v.get('replace') or '')[:500],
         }
@@ -429,11 +430,12 @@ def compose_caption(post, rules, hashtag_html='', footer='', hashtags=None, hash
         v = layout['custom_style'] if base == 'custom' else ed.get(base)
         dflt = {'keep': default_keep(base),
                 'styles': [v] if v in _PIECE_STYLES else [],
-                'font': '', 'emoji': '', 'link': v == 'link', 'href': '', 'find': '', 'replace': ''}
+                'font': '', 'emoji': '', 'link': v == 'link', 'href': '', 'label': '', 'find': '', 'replace': ''}
         ex = explicit.get(kind) or explicit.get(base)
         return {**dflt, **ex} if ex else dflt
 
-    raw_pieces = [x for x in split_caption_pieces(post) if x['base'] != 'hashtags']
+    _useful = {'title', 'body', 'custom', 'links', 'mentions', 'coauthors', 'hashtags', 'footer'}
+    raw_pieces = [x for x in split_caption_pieces(post) if x['base'] in _useful and x['base'] != 'hashtags']
     raw_pieces.append({'kind': 'custom', 'base': 'custom', 'label': PIECE_LABELS['custom'], 'text': layout['custom_text'].strip()})
     raw_pieces.append({'kind': 'hashtags', 'base': 'hashtags', 'label': PIECE_LABELS['hashtags'], 'text': tag_text})
     raw_pieces.append({'kind': 'footer', 'base': 'footer', 'label': PIECE_LABELS['footer'], 'text': str(footer or '')})
@@ -449,6 +451,11 @@ def compose_caption(post, rules, hashtag_html='', footer='', hashtags=None, hash
                 out = hashtag_html
             else:
                 out = _format_hashtag_piece(_transform_piece_text(x['text'], rule), hashtag_style)
+        elif x['base'] == 'links':
+            # لینک با متن دلخواه کاربر (مثل Read Full Article)؛ فونت روی همان متن.
+            out = '\n'.join(
+                f'<a href="{html.escape(rule.get("href") or u.strip())}">{html.escape(_transform_piece_text(rule.get("label") or u.strip(), rule))}</a>'
+                for u in str(x['text']).splitlines())
         elif x['base'] == 'footer':
             out = str(x['text']).replace(rule['find'], rule.get('replace') or '') if rule['find'] else str(x['text'])
         else:
@@ -456,7 +463,7 @@ def compose_caption(post, rules, hashtag_html='', footer='', hashtags=None, hash
             out = apply_caption_text_rules(t, r.get('caption_text_rules'), r.get('page_caption_text_rules'), post)
         if rule['emoji'] and out:
             out = f"{html.escape(rule['emoji'])} {out}"
-        return apply_piece_fields(out, rule, post)
+        return apply_piece_fields(out, {**rule, 'link': False} if x['base'] == 'links' else rule, post)
 
     by_base = {}
     for x in pieces:
