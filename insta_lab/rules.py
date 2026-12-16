@@ -28,6 +28,7 @@ def inclusion_decision(post, rules):
     caption = post.get('caption') or ''
     hits = []
     for r in (rules or {}).get('inclusion_rules') or []:
+        if r.get('enabled') is False: continue
         words = [w for w in (r.get('words') or []) if str(w).strip()]
         if not words: continue
         ok = all(_contains(caption, w) for w in words) if r.get('match') == 'all' else any(_contains(caption, w) for w in words)
@@ -46,6 +47,7 @@ def channel_hashtags(post, rules):
     text = ' '.join([post.get('caption') or '', post.get('alt') or ''] + list(post.get('hashtags') or []))
     found = []
     for m in sorted(system.get('map') or [], key=lambda x: -float(x.get('priority') or 0)):
+        if m.get('enabled') is False: continue
         tag = str(m.get('hashtag') or '').lstrip('#')
         if not tag or (allowed and tag.casefold() not in allowed): continue
         if any(_contains(text, w) for w in m.get('words') or []):

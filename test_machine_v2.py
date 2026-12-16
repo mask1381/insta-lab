@@ -17,4 +17,8 @@ seg = segment_caption(post["caption"]); assert seg["title"] and seg["junk"] and 
 out = prepare(post, rules); assert out["ready"] and "#DarkArt" in out["caption"] and "follow" not in out["caption"], out
 fa = segment_caption("تیتر فارسی\nبدنهٔ واقعی اینجاست\nKeywords: anime, art, girl, dark, cosmic")
 assert fa["title"] and fa["body"] and fa["keywords"], fa
+rules["inclusion_rules"][1]["enabled"] = False
+assert inclusion_decision(post, rules)["ready"]
+rules["hashtag_system"]["map"][0]["enabled"] = False
+assert channel_hashtags(post, rules) == []
 print("machine v2 ok")
