@@ -301,7 +301,7 @@ def test_schema_sync():
     bot_keys = set(json.loads(schema_path.read_text(encoding="utf-8"))["keys"].keys())
     # Keys consumed by insta_lab (media, caption, evaluation)
     expected = {
-        "skip_video", "only_tags",
+        "skip_video", "only_tags", "media_type",
         "crop_photo_side", "crop_photo_pct", "crop_video_side", "crop_video_pct", "crop_bottom_pct",
         "trim_start_sec", "trim_end_sec", "drop_first", "drop_last",
         "nfkc", "split_title", "raw_caption", "drop_text", "own_hashtags",
