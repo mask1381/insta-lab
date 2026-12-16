@@ -89,7 +89,17 @@ def apply_caption_segments(caption, rules):
     for name in ('title', 'body', 'keywords', 'junk'):
         action = cfg.get(name, 'keep')
         if action == 'drop' or not segs[name]: continue
-        out.append(_fmt('\n'.join(segs[name]), action))
+        # هشتگ تکهٔ جداست و نباید داخل بدنه/تیتر بماند؛ prepare آن را جدا
+        # با ظاهر هشتگ کانال اضافه می‌کند (همان قرارداد compose_caption).
+        lines = [re.sub(r'[ \t]{2,}', ' ', re.sub(r'#[^\s#]+', '', l)).strip()
+                 for l in segs[name]]
+        lines = [l for l in lines if l]
+        if not lines: continue
+        # بدنهٔ چندخطیِ Blockquote یک Blockquote جمع‌شونده می‌شود، نه
+        # Blockquote جدا برای هر خط؛ بدنهٔ تک‌خطی همان قالب تنظیم‌شده است.
+        if name == 'body' and action == 'quote' and len(lines) > 1:
+            action = 'expand'
+        out.append(_fmt('\n'.join(lines), action))
     return '\n\n'.join(out)
 
 def _post_url(post):

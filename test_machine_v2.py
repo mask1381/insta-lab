@@ -225,6 +225,47 @@ assert _merge({"body": {"keep": True, "styles": ["quote"]}},
     "Title\n\n<blockquote>Only para</blockquote>\n\n<blockquote>💠 #Tag</blockquote>"
 print("body blockquote merge machine ok")
 
+# رگرسیون اسکرین امین: تیتر Anime: و خط‌های شماره‌دار با خط خالی، هر خط
+# تکهٔ بدنهٔ جدا و هشتگ #Suraimmu؛ در همهٔ مسیرهای واقعی ساخت Caption
+# بدنه‌ها یک Blockquote جمع‌شونده‌اند و هشتگ جدا می‌ماند، نه Blockquote
+# جدا برای هر خط.
+_shot_lines = ["1) & 2) Rezero"] + [f"{i}) Anime {i}" for i in range(3, 19)] + ["19) Date a Live"]
+_shot_post = {"shortcode": "SHOT", "caption": "Anime:\n\n" + "\n\n".join(_shot_lines) + "\n\n#Suraimmu",
+              "hashtags": ["Suraimmu"], "media_items": [{"url": "x", "type": "photo"}]}
+_shot_hs = {"mode": "quote", "emoji": "💠"}
+_shot_body = "<blockquote expandable>" + "\n\n".join(
+    [l.replace("&", "&amp;") for l in _shot_lines]) + "</blockquote>"
+_shot_tag = "<blockquote>💠 #Suraimmu</blockquote>"
+for _shot_rules in (
+    {"caption_pieces": {"title": {"styles": ["bold"]}, "body": {"styles": ["quote"]}},
+     "hashtag_style": _shot_hs, "brand_tag": ""},
+    {"caption_pieces": {"title": {"styles": ["bold"]},
+                        **{("body" if i == 1 else f"body{i}"): {"styles": ["quote"]}
+                           for i in range(1, 20)}},
+     "hashtag_style": _shot_hs, "brand_tag": ""},
+    {"caption_editor": {"title": "bold", "body": "quote"}, "hashtag_style": _shot_hs, "brand_tag": ""},
+    {"caption_editor": {"title": "bold", "body": "expand"}, "hashtag_style": _shot_hs, "brand_tag": ""},
+    {"source_fields": {"text": True},
+     "caption_segments": {"title": "bold", "body": "quote"}, "hashtag_style": _shot_hs, "brand_tag": ""},
+):
+    _shot = prepare(_shot_post, _shot_rules)["caption"]
+    assert _shot == f"<b>Anime:</b>\n\n{_shot_body}\n\n{_shot_tag}", _shot
+    assert _shot.count("<blockquote") == 2, _shot
+# مسیر قدیمی caption_segments بدون source/editor/pieces هم همان قرارداد را دارد.
+_shot_legacy = prepare(_shot_post, {"caption_segments": {"title": "bold", "body": "quote"},
+                                    "hashtag_style": _shot_hs, "brand_tag": ""})["caption"]
+assert _shot_legacy.count("<blockquote") == 2 and "<blockquote expandable>" in _shot_legacy, _shot_legacy
+assert _shot_legacy.endswith(_shot_tag) and "#Suraimmu" not in _shot_legacy.split(_shot_tag)[0], _shot_legacy
+assert "19) Date a Live</blockquote>" in _shot_legacy, _shot_legacy
+# مسیر قدیمی profile/body_quote هم بدنهٔ چندخطی را یک جمع‌شونده می‌کند.
+_cap.set_caption_cfg({"profile_caption": True, "body_quote": "quote",
+                      "layout": ["title", "body", "hashtags"], "hashtag_style": _shot_hs, "brand_tag": ""})
+_shot_profile = prepare(_shot_post, {"brand_tag": ""})["caption"]
+_cap.set_caption_cfg({})
+assert _shot_profile.count("<blockquote") == 2 and "<blockquote expandable>" in _shot_profile, _shot_profile
+assert _shot_profile.endswith(_shot_tag), _shot_profile
+print("screenshot numbered body blockquote merge machine ok")
+
 # نمونهٔ خبر اسکرین امین: تیتر فونت تزئینی + Bold+Italic، بدنه Blockquote،
 # لینک با متن دلخواه و هشتگ جدا؛ فوتر درختی بچ قدیمی نادیده گرفته می‌شود.
 _news = prepare({"shortcode": "SAMPLE", "ownerUsername": "demo",

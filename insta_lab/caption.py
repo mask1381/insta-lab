@@ -762,6 +762,10 @@ def build_caption(original: str, only_tags: bool = False, rules: dict | None = N
         elif key == "body":
             quote = str(cfg.get("body_quote") or "off")
             body_txt = parts.get("body") or ""
+            # بدنهٔ چندخطیِ Blockquote یک Blockquote جمع‌شونده است؛
+            # تک‌خطی همان قالب تنظیم‌شده را می‌گیرد.
+            if quote == "quote" and len([l for l in body_txt.splitlines() if l.strip()]) > 1:
+                quote = "expand"
             if quote != "off" and body_txt:
                 chunk = wrap_quote(body_txt, quote)
             else:
