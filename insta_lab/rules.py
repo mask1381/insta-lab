@@ -110,10 +110,12 @@ def _fmt_post(text, action, post):
         'spoiler': f'<tg-spoiler>{t}</tg-spoiler>',
     }.get(action, t)
 
-# فونت‌های تزئینی یونیکد (سبک تیتر و بخش‌های نمونهٔ Redeem Code) — قالب متن، نه محتوا.
+# فونت‌های تزئینی یونیکد — قالب متن، نه محتوا.
+# font_italic دقیقاً سبک کانال است: حرف بزرگ ایتالیک (U+1D434+) و حرف کوچک
+# ایتالیکِ درشت (U+1D482+)؛ font_bold درشت معمولی (U+1D400+/U+1D41A+) است.
 _FONT_MAPS = {
     'font_bold': (0x1D400, 0x1D41A, 0x1D7CE, {}),
-    'font_italic': (0x1D434, 0x1D44E, None, {'h': 0x210E}),
+    'font_italic': (0x1D434, 0x1D482, None, {}),
     'font_script': (0x1D49C, 0x1D4B6, None, {'B': 0x212C, 'E': 0x2130, 'F': 0x2131, 'H': 0x210B, 'I': 0x2110, 'L': 0x2112, 'M': 0x2133, 'R': 0x211B, 'e': 0x212F, 'g': 0x210A, 'o': 0x2134}),
     'font_fraktur': (0x1D504, 0x1D51E, None, {'C': 0x212D, 'H': 0x210C, 'I': 0x2111, 'R': 0x211C, 'Z': 0x2128}),
     'font_sans': (0x1D5D4, 0x1D5EE, 0x1D7EC, {}),

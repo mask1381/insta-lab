@@ -219,3 +219,16 @@ _tags_only = prepare({"shortcode": "SAMPLE", "caption": "#AnimeArt #Wallpaper", 
     {"source_fields": {"text": True, "hashtags": True}, "hashtag_style": {"mode": "plain", "emoji": ""}, "footer_html": "", "brand_tag": ""})
 assert "#AnimeArt #Wallpaper" in _tags_only["caption"], _tags_only
 print("news sample exact machine ok")
+
+# فونت فانتزی کانال، حرف‌به‌حرف با نمونهٔ واقعی: تیتر حرف بزرگ ایتالیک و
+# حرف کوچک ایتالیکِ درشت؛ فوتر درشت معمولی. همان fixture لایو بات.
+from insta_lab.rules import unicode_font as _unicode_font
+_fancy_title = "New Region Preview I - New Federation: Sierra Buffalo, Coming Soon!"
+_fancy_title_out = "𝑁𝒆𝒘 𝑅𝒆𝒈𝒊𝒐𝒏 𝑃𝒓𝒆𝒗𝒊𝒆𝒘 𝐼 - 𝑁𝒆𝒘 𝐹𝒆𝒅𝒆𝒓𝒂𝒕𝒊𝒐𝒏: 𝑆𝒊𝒆𝒓𝒓𝒂 𝐵𝒖𝒇𝒇𝒂𝒍𝒐, 𝐶𝒐𝒎𝒊𝒏𝒈 𝑆𝒐𝒐𝒏!"
+assert _unicode_font(_fancy_title, "font_italic") == _fancy_title_out
+assert _cap.style_title(_fancy_title, "u_italic") == _fancy_title_out
+assert _unicode_font("🎁 Redeem Code — Genshin Impact", "font_italic") == "🎁 𝑅𝒆𝒅𝒆𝒆𝒎 𝐶𝒐𝒅𝒆 — 𝐺𝒆𝒏𝒔𝒉𝒊𝒏 𝐼𝒎𝒑𝒂𝒄𝒕"
+assert _unicode_font("THE GACHAVERSE", "font_bold") == "𝐓𝐇𝐄 𝐆𝐀𝐂𝐇𝐀𝐕𝐄𝐑𝐒𝐄"
+assert _cap.style_title("THE GACHAVERSE", "u_bold") == "𝐓𝐇𝐄 𝐆𝐀𝐂𝐇𝐀𝐕𝐄𝐑𝐒𝐄"
+assert _unicode_font("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", "font_italic") == "𝐴𝐵𝐶𝐷𝐸𝐹𝐺𝐻𝐼𝐽𝐾𝐿𝑀𝑁𝑂𝑃𝑄𝑅𝑆𝑇𝑈𝑉𝑊𝑋𝑌𝑍𝒂𝒃𝒄𝒅𝒆𝒇𝒈𝒉𝒊𝒋𝒌𝒍𝒎𝒏𝒐𝒑𝒒𝒓𝒔𝒕𝒖𝒗𝒘𝒙𝒚𝒛"
+print("fancy font channel samples machine ok")

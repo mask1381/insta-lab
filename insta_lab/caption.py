@@ -329,10 +329,8 @@ def _math_font(text: str, bold: bool) -> str:
         if 65 <= o <= 90:
             out.append(chr((0x1D400 if bold else 0x1D434) + o - 65))
         elif 97 <= o <= 122:
-            if not bold and ch == "h":
-                out.append("\u210e")
-            else:
-                out.append(chr((0x1D41A if bold else 0x1D44E) + o - 97))
+            # سبک کانال: حرف کوچکِ تیتر ایتالیکِ درشت است، نه ایتالیک معمولی.
+            out.append(chr((0x1D41A if bold else 0x1D482) + o - 97))
         elif bold and 48 <= o <= 57:
             out.append(chr(0x1D7CE + o - 48))
         else:
