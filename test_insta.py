@@ -62,7 +62,7 @@ def test_evaluate():
     # بدون رسانه = رد
     assert evaluate({"media_items": []})["skip"] == "no_media"
     # ویدئو وقتی skip_video=True = رد
-    assert evaluate({"media_items": [{"url": "u", "type": "video"}]}, {"skip_video": True})["skip"] == "video"
+    assert evaluate({"media_items": [{"url": "u", "type": "video"}]}, {"skip_video": True})["skip"] == "page_media_type:photo"
     # عکس = آماده
     assert evaluate({"media_items": [{"url": "u", "type": "photo"}]})["ready"] is True
     # prepare کپشن می‌سازد

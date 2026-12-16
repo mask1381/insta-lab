@@ -86,7 +86,7 @@ def t_evaluate_skip_video():
     post = _make_post(has_video=True)
     res = evaluate(post, {"skip_video": True})
     check("ready=False for video", res["ready"] is False)
-    check("skip=video", res.get("skip") == "video")
+    check("skip=page_media_type:photo", res.get("skip") == "page_media_type:photo")
 
 def t_evaluate_video_allowed():
     print("[3] evaluate: skip_video=False + video → ready")

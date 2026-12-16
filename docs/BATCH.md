@@ -53,7 +53,8 @@ ack: /ack <batch_id> <idx> <status>...  # پروتکل ack (بخش ۵)
 
 | کلید | پیش‌فرض | یعنی چه |
 |---|---|---|
-| `skip_video` | false | پست‌های ویدیویی نادیده گرفته شوند |
+| `media_type` + `media_type_scope: page` | — | انتخاب مدیای همان پیج: `photo` فقط عکس، `video` فقط ویدیو، `both` هر دو؛ بر انتخاب کانال برنده است و کد ack آن `page_media_type:<حالت>` است |
+| `skip_video` | false | سازگاری قدیمی: معادل `media_type: photo` |
 | `only_tags` | false | کپشن فقط هشتگ، بدون متن (بر متنِ source_fields مقدم است) |
 | `crop_photo_side` / `crop_video_side` | none | top/bottom/both/none |
 | `crop_photo_pct` / `crop_video_pct` / `crop_bottom_pct` | 0 | در بچ **کسر** است: ۰٫۰۱ یعنی ۱٪، ۰٫۱۵ یعنی ۱۵٪ (UI بات درصد نشان می‌دهد و هنگام ساخت بچ تبدیل می‌کند) |
@@ -65,7 +66,7 @@ ack: /ack <batch_id> <idx> <status>...  # پروتکل ack (بخش ۵)
 
 ```
 /ack <batch_id> item <idx> sent     <code|-> <when>   ارسال شد (when = schedule یا now یا dry)
-/ack <batch_id> item <idx> skipped  <code>   -        رد شد (no_media/video/duplicate/media_type:…/must_not_go:…/ad/…)
+/ack <batch_id> item <idx> skipped  <code>   -        رد شد (no_media/page_media_type:…/duplicate/media_type:…/must_not_go:…/ad/…)
 /ack <batch_id> item <idx> failed   <err>    -        ارسال ناموفق
 /ack <batch_id> done                                   پایانِ قابل‌اعتماد
 ```

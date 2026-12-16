@@ -18,10 +18,14 @@ def post_media_kind(post):
     return 'unknown'
 
 def media_type_decision(post, rules):
-    want = (rules or {}).get('media_type') or 'both'
+    r = rules or {}
+    want = r.get('media_type') or ('photo' if r.get('skip_video') else 'both')
     if want not in ('video', 'photo'):
         return None
-    return None if post_media_kind(post) == want else f'media_type:{want}'
+    if post_media_kind(post) == want:
+        return None
+    # انتخاب خود پیج در ack از انتخاب کانال جدا و روشن است.
+    return f'page_media_type:{want}' if r.get('media_type_scope') == 'page' or r.get('skip_video') else f'media_type:{want}'
 
 def inclusion_decision(post, rules):
     """برنده = بالاترین اولویت؛ تساوی اولویت: must_not_go (ایمن‌تر)."""

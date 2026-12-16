@@ -39,12 +39,11 @@ def evaluate(post: dict, rules: dict | None = None) -> dict:
     media_items = list(post.get("media_items") or [])
     if not media_items:
         return {"ready": False, "skip": "no_media"}
-    has_video = any((i.get("type") or "").lower() == "video" for i in media_items)
-    if has_video and bool(r.get("skip_video")):
-        return {"ready": False, "skip": "video"}
     mt = machine_rules.media_type_decision(post, r)
     if mt:
         return {"ready": False, "skip": mt}
+    page_mode = r.get("media_type") if r.get("media_type_scope") == "page" else ("photo" if r.get("skip_video") else None)
+    page_code = f"page_media_type:{page_mode}" if page_mode in ("photo", "video", "both") else None
     inc = machine_rules.inclusion_decision(post, r)
     if inc and not inc["ready"]:
         return {"ready": False, "skip": inc["code"], "rule": inc["rule"]}
@@ -57,7 +56,7 @@ def evaluate(post: dict, rules: dict | None = None) -> dict:
     # must_go بالاتر برگشته و از این رد نمی‌شود.
     if cap.is_ad_text(post.get("caption") or ""):
         return {"ready": False, "skip": "ad"}
-    return {"ready": True}
+    return {"ready": True, **({"rule_code": page_code} if page_code else {})}
 
 
 def prepare(post: dict, rules: dict | None = None) -> dict:

@@ -21,6 +21,17 @@ rules["inclusion_rules"][1]["enabled"] = False
 assert inclusion_decision(post, rules)["ready"]
 rules["hashtag_system"]["map"][0]["enabled"] = False
 assert channel_hashtags(post, rules) == []
+# انتخاب مدیای هر پیج: هر سه حالت، مهاجرت قدیمی و کد قانون برنده در ack.
+_photo_post = {"caption": "Rain #AnimeArt", "media_items": [{"url": "x", "type": "photo"}]}
+_video_post = {"caption": "Rain #AnimeArt", "type": "Video", "productType": "clips", "media_items": [{"url": "x", "type": "video"}]}
+for _mode, _post, _ready in [('photo', _photo_post, True), ('photo', _video_post, False),
+                             ('video', _video_post, True), ('video', _photo_post, False),
+                             ('both', _photo_post, True), ('both', _video_post, True)]:
+    _out = evaluate(_post, {"media_type": _mode, "media_type_scope": "page", "skip_video": _mode == "photo"})
+    assert _out["ready"] is _ready, (_mode, _out)
+    assert (_out.get("rule_code") or _out.get("skip")) == f"page_media_type:{_mode}", (_mode, _out)
+assert evaluate(_video_post, {"skip_video": True})["skip"] == "page_media_type:photo", 'legacy skip_video ack code'
+assert evaluate(_video_post, {"media_type": "photo"})["skip"] == "media_type:photo", 'channel mode ack code distinct'
 print("machine v2 ok")
 
 # AniWall real sample: only_tags must use channel hashtag style, never raw caption
