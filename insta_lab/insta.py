@@ -61,13 +61,39 @@ def prepare(post: dict, rules: dict | None = None) -> dict:
     out = evaluate(post, rules)
     if out["ready"]:
         r = rules or {}
-        seg = machine_rules.apply_caption_segments(post.get("caption") or "", r)
-        base = seg if seg is not None else cap.build_caption(post.get("caption") or "", only_tags=bool(r.get("only_tags")), rules=r)
         tags = machine_rules.channel_hashtags(post, r)
-        if tags:
-            line = " ".join("#" + t for t in tags)
-            if line not in base:
-                base = (base + "\n\n" + line).strip()
+        if isinstance(r.get("source_fields"), dict) or isinstance(r.get("caption_editor"), dict):
+            # قرارداد تازهٔ مینی‌اپ: منبع ساده + ادیت تلگرامی؛ هشتگ کانال داخل همان قالب هشتگ می‌نشیند.
+            source = r.get("source_fields") or {}
+            own = []
+            if source.get("hashtags", True) or r.get("only_tags"):
+                seen = set()
+                for t in list(post.get("hashtags") or []) + [x[1:] for x in __import__('re').findall(r'#[^\s#]+', post.get("caption") or "")]:
+                    tag = "#" + str(t).lstrip("#")
+                    if tag.casefold() not in seen:
+                        seen.add(tag.casefold()); own.append(tag)
+            if cap.get_brand_tag():
+                tag = "#" + cap.get_brand_tag()
+                if tag.casefold() not in {x.casefold() for x in own}:
+                    own.append(tag)
+            for t in tags:
+                tag = "#" + t
+                if tag.casefold() not in {x.casefold() for x in own}:
+                    own.append(tag)
+            base = machine_rules.compose_caption(post, r, cap.format_hashtags(own))
+            footer = cap.footer_text() if hasattr(cap, "footer_text") else ""
+            if footer and footer not in base:
+                base = (base + "\n\n" + footer).strip()
+        else:
+            seg = None if r.get("only_tags") else machine_rules.apply_caption_segments(post.get("caption") or "", r)
+            base = seg if seg is not None else cap.build_caption(post.get("caption") or "", only_tags=bool(r.get("only_tags")), rules=r)
+            if tags:
+                line = " ".join("#" + t for t in tags)
+                if line not in base:
+                    if "</blockquote>" in base and "#" in base.split("</blockquote>")[0]:
+                        base = base.replace("</blockquote>", " " + line + "</blockquote>", 1)
+                    else:
+                        base = (base + "\n\n" + cap.format_hashtags(["#" + t for t in tags])).strip()
         out["caption"] = base[:1024]
     return out
 

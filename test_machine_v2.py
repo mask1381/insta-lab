@@ -22,3 +22,28 @@ assert inclusion_decision(post, rules)["ready"]
 rules["hashtag_system"]["map"][0]["enabled"] = False
 assert channel_hashtags(post, rules) == []
 print("machine v2 ok")
+
+# AniWall real sample: only_tags must use channel hashtag style, never raw caption
+from insta_lab import caption as _cap
+_cap.set_caption_cfg({"layout": ["hashtags", "footer"], "hashtag_style": {"mode": "quote", "emoji": "💠"}})
+_cap.set_footer("FOOTER")
+_aniwall = prepare({"caption": "raw junk caption #MushokuTensei #ErisBoreasGreyrat", "media_items": [{"type": "photo", "url": "x"}]}, {"only_tags": True, "caption_segments": {"title": "keep", "body": "keep", "keywords": "drop", "junk": "drop"}})
+assert _aniwall["caption"] == "<blockquote>💠 #MushokuTensei #ErisBoreasGreyrat</blockquote>\n\nFOOTER", _aniwall
+print("aniwall hashtag blockquote dry-run ok")
+
+# Source fields + Telegram editor: same contract as mini-app live preview.
+_cap.set_caption_cfg({"layout": ["hashtags", "footer"], "hashtag_style": {"mode": "quote", "emoji": "💠"}})
+_cap.set_footer("FOOTER")
+_live = prepare(
+    {"shortcode": "ABC123", "caption": "Rain title #MushokuTensei @artist", "hashtags": ["MushokuTensei"],
+     "mentions": ["artist"], "ownerUsername": "demo", "coauthorProducers": [{"username": "partner"}],
+     "media_items": [{"type": "photo", "url": "x"}]},
+    {"source_fields": {"text": True, "hashtags": True, "mentions": True, "page_name": True, "post_link": True, "coauthors": True},
+     "caption_editor": {"title": "bold", "body": "keep", "keywords": "drop", "junk": "drop", "mentions": "underline",
+                        "page_name": "strike", "post_link": "link", "coauthors": "italic"}},
+)
+assert "<b>Rain title #MushokuTensei @artist</b>" in _live["caption"], _live
+assert "<u>@artist</u>" in _live["caption"] and "<s>@demo</s>" in _live["caption"], _live
+assert "<i>@partner</i>" in _live["caption"] and 'href="https://www.instagram.com/p/ABC123/"' in _live["caption"], _live
+assert "<blockquote>💠 #MushokuTensei</blockquote>" in _live["caption"], _live
+print("source fields + telegram editor ok")

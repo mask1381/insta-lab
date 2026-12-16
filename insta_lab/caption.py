@@ -40,6 +40,9 @@ def get_brand_tag() -> str:
     return _BRAND_TAG
 
 
+def footer_text():
+    return _FOOTER
+
 def set_caption_cfg(cfg) -> None:
     global _CFG
     _CFG = dict(cfg) if isinstance(cfg, dict) else {}
@@ -173,6 +176,26 @@ def _apply_tpl(tpl: str, value: str, keys, *, escape=True) -> str:
             used = True
     return out if used else f"{raw}{v}"
 
+
+
+def format_hashtags(tags, cfg=None) -> str:
+    """ظاهر هشتگ از تنظیمات کانال می‌آید؛ ماشین قالب کانالی هاردکد ندارد."""
+    cfg = cfg if isinstance(cfg, dict) else (_CFG if isinstance(_CFG, dict) else {})
+    joined = " ".join(tags or [])
+    if not joined:
+        return ""
+    tpl = (cfg.get("templates") or {}).get("hashtags") or "{hashtags}" if isinstance(cfg.get("templates"), dict) else "{hashtags}"
+    if "blockquote" in tpl:
+        return _apply_tpl(tpl, joined, ["hashtags"], escape=False)
+    style = cfg.get("hashtag_style") if isinstance(cfg.get("hashtag_style"), dict) else {}
+    mode = style.get("mode") if style.get("mode") in ("plain", "quote", "expand") else ("quote" if cfg.get("nexus_policy") else "plain")
+    emoji = str(style.get("emoji") if style.get("emoji") is not None else ("💠" if cfg.get("nexus_policy") else "")).strip()[:16]
+    inner = f"{html.escape(emoji)} {joined}" if emoji else joined
+    if mode == "quote":
+        return f"<blockquote>{inner}</blockquote>"
+    if mode == "expand":
+        return f"<blockquote expandable>{inner}</blockquote>"
+    return inner if emoji else _apply_tpl(tpl, joined, ["hashtags"], escape=False)
 
 def _plain(s: str) -> str:
     return re.sub(r"<[^>]+>", "", s or "").strip()
@@ -639,7 +662,7 @@ def build_caption(original: str, only_tags: bool = False, rules: dict | None = N
                 rules,
                 cfg.get("hub_tags") if isinstance(cfg.get("hub_tags"), dict) else {},
             )
-            body = " ".join(hp.get("hashtags") or extract_hashtags(original))
+            body = format_hashtags(hp.get("hashtags") or extract_hashtags(original), cfg)
         else:
             body = (original or "").strip()
 
@@ -737,10 +760,7 @@ def build_caption(original: str, only_tags: bool = False, rules: dict | None = N
         elif key == "hashtags":
             tags = parts.get("hashtags") or []
             joined = " ".join(tags)
-            if tags and cfg.get("nexus_policy") and "{hashtags}" in (tpl.get("hashtags") or "{hashtags}") and "blockquote" not in (tpl.get("hashtags") or ""):
-                chunk = f"<blockquote>💠 {joined}</blockquote>"
-            else:
-                chunk = _apply_tpl(tpl.get("hashtags") or "{hashtags}", joined, ["hashtags"], escape=False) if tags else ""
+            chunk = format_hashtags(tags, cfg)
         elif key == "cta":
             extra_cta = extras.get("cta") or ""
             chunk = _apply_tpl(tpl.get("cta") or "{cta}", extra_cta, ["cta"], escape=False) if extra_cta else ""

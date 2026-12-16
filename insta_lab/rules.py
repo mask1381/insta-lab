@@ -77,7 +77,8 @@ def segment_caption(caption):
 
 def _fmt(text, action):
     t = html.escape(text)
-    return {'bold': f'<b>{t}</b>', 'italic': f'<i>{t}</i>', 'quote': f'<blockquote>{t}</blockquote>',
+    return {'bold': f'<b>{t}</b>', 'italic': f'<i>{t}</i>', 'underline': f'<u>{t}</u>',
+            'strike': f'<s>{t}</s>', 'quote': f'<blockquote>{t}</blockquote>',
             'expand': f'<blockquote expandable>{t}</blockquote>', 'code': f'<code>{t}</code>',
             'spoiler': f'<tg-spoiler>{t}</tg-spoiler>'}.get(action, t)
 
@@ -89,4 +90,68 @@ def apply_caption_segments(caption, rules):
         action = cfg.get(name, 'keep')
         if action == 'drop' or not segs[name]: continue
         out.append(_fmt('\n'.join(segs[name]), action))
+    return '\n\n'.join(out)
+
+def _post_url(post):
+    code = (post or {}).get('shortcode') or ''
+    return f'https://www.instagram.com/p/{code}/' if code else ''
+
+def _fmt_post(text, action, post):
+    t = html.escape(str(text or '').strip())
+    if not t or action == 'drop':
+        return ''
+    if action == 'link':
+        url = _post_url(post)
+        return f'<a href="{html.escape(url)}">{t}</a>' if url else t
+    return {
+        'bold': f'<b>{t}</b>', 'italic': f'<i>{t}</i>', 'underline': f'<u>{t}</u>',
+        'strike': f'<s>{t}</s>', 'quote': f'<blockquote>{t}</blockquote>',
+        'expand': f'<blockquote expandable>{t}</blockquote>', 'code': f'<code>{t}</code>',
+        'spoiler': f'<tg-spoiler>{t}</tg-spoiler>',
+    }.get(action, t)
+
+def compose_caption(post, rules, hashtag_html=''):
+    """«چه چیزی از اینستا بیاید» + ادیت تلگرامی هر تکه؛ همان قرارداد پیش‌نمایش مینی‌اپ."""
+    r = rules or {}
+    source = r.get('source_fields') if isinstance(r.get('source_fields'), dict) else {}
+    editor = r.get('caption_editor') if isinstance(r.get('caption_editor'), dict) else {}
+    legacy = r.get('caption_segments') if isinstance(r.get('caption_segments'), dict) else {}
+    ed = {'title': 'keep', 'body': 'keep', 'keywords': 'drop', 'junk': 'drop',
+          'mentions': 'keep', 'page_name': 'keep', 'post_link': 'link', 'coauthors': 'keep',
+          **legacy, **editor}
+    caption = post.get('caption') or ''
+    out = []
+    if source.get('text', True) and not r.get('only_tags'):
+        segs = segment_caption(caption)
+        for name in ('title', 'body', 'keywords', 'junk'):
+            text = '\n'.join(segs[name])
+            if not source.get('hashtags', True):
+                text = re.sub(r'#[^\s#]+', '', text).strip()
+            piece = _fmt_post(text, ed.get(name, 'keep'), post)
+            if piece:
+                out.append(piece)
+    if source.get('mentions'):
+        mentions = []
+        for m in list(post.get('mentions') or []) + [x[1:] for x in re.findall(r'@[A-Za-z0-9._]+', caption)]:
+            x = '@' + str(m).lstrip('@')
+            if x not in mentions:
+                mentions.append(x)
+        piece = _fmt_post(' '.join(mentions), ed.get('mentions', 'keep'), post)
+        if piece:
+            out.append(piece)
+    if source.get('coauthors'):
+        names = ['@' + str(u.get('username')) for u in (post.get('coauthorProducers') or []) if isinstance(u, dict) and u.get('username')]
+        piece = _fmt_post(' '.join(names), ed.get('coauthors', 'keep'), post)
+        if piece:
+            out.append(piece)
+    if source.get('page_name'):
+        piece = _fmt_post('@' + str(post.get('ownerUsername') or post.get('owner') or ''), ed.get('page_name', 'keep'), post)
+        if piece:
+            out.append(piece)
+    if source.get('post_link'):
+        piece = _fmt_post('پست اینستاگرام', ed.get('post_link', 'link'), post)
+        if piece:
+            out.append(piece)
+    if hashtag_html:
+        out.append(hashtag_html)
     return '\n\n'.join(out)
