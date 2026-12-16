@@ -17,6 +17,7 @@ import tempfile
 
 from insta_lab import caption as cap
 from insta_lab import media
+from insta_lab import rules as machine_rules
 
 
 def apply_media_drops(items: list, rules: dict | None = None) -> list:
@@ -41,6 +42,14 @@ def evaluate(post: dict, rules: dict | None = None) -> dict:
     has_video = any((i.get("type") or "").lower() == "video" for i in media_items)
     if has_video and bool(r.get("skip_video")):
         return {"ready": False, "skip": "video"}
+    mt = machine_rules.media_type_decision(post, r)
+    if mt:
+        return {"ready": False, "skip": mt}
+    inc = machine_rules.inclusion_decision(post, r)
+    if inc and not inc["ready"]:
+        return {"ready": False, "skip": inc["code"], "rule": inc["rule"]}
+    if inc and inc["ready"]:
+        return {"ready": True, "rule_code": inc["code"]}
     why = cap.skip_caption_reason(post.get("caption") or "", r)
     if why:
         return {"ready": False, "skip": why}
@@ -52,7 +61,14 @@ def prepare(post: dict, rules: dict | None = None) -> dict:
     out = evaluate(post, rules)
     if out["ready"]:
         r = rules or {}
-        out["caption"] = cap.build_caption(post.get("caption") or "", only_tags=bool(r.get("only_tags")), rules=r)
+        seg = machine_rules.apply_caption_segments(post.get("caption") or "", r)
+        base = seg if seg is not None else cap.build_caption(post.get("caption") or "", only_tags=bool(r.get("only_tags")), rules=r)
+        tags = machine_rules.channel_hashtags(post, r)
+        if tags:
+            line = " ".join("#" + t for t in tags)
+            if line not in base:
+                base = (base + "\n\n" + line).strip()
+        out["caption"] = base[:1024]
     return out
 
 
@@ -72,10 +88,11 @@ def materialize(post: dict, rules: dict | None = None, workdir: str = "") -> lis
     from insta_lab.mp4 import prepare_video
 
     # فقط آیتم‌های دارای url با فایل‌های دانلودشده هم‌ترتیب‌اند؛ شکست‌خورده‌ها پریده‌اند
-    ok_items = [it for it in media_items if (it.get("url") or "").strip()]
     out = []
-    for idx, path in enumerate(files):
-        item = ok_items[idx] if idx < len(ok_items) else {}
+    for path in files:
+        m = __import__("re").search(r"ig_(\d+)_", os.path.basename(path))
+        idx = int(m.group(1)) if m else 0
+        item = media_items[idx] if idx < len(media_items) else {}
         if str(path).lower().endswith((".mp4", ".mov", ".webm", ".m4v")):
             audio = None
             aurl = (item.get("audio_url") or item.get("audioUrl") or "").strip()
