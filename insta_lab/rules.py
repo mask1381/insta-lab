@@ -28,14 +28,31 @@ def media_type_decision(post, rules):
     return f'page_media_type:{want}' if r.get('media_type_scope') == 'page' or r.get('skip_video') else f'media_type:{want}'
 
 def inclusion_decision(post, rules):
-    """برنده = بالاترین اولویت؛ تساوی اولویت: must_not_go (ایمن‌تر)."""
+    """برنده = بالاترین اولویت؛ تساوی اولویت: must_not_go (ایمن‌تر). روی کپشن، هشتگ، آلت، صاحب پیج و منشن کار می‌کند."""
     caption = post.get('caption') or ''
+    tags_txt = ' '.join('#' + str(h).lstrip('#') for h in (post.get('hashtags') or []))
+    alt_txt = post.get('alt') or ''
+    owner_txt = post.get('ownerUsername') or ''
+    mentions_txt = ' '.join('@' + str(m).lstrip('@') for m in (post.get('mentions') or []))
+    all_hay = '\n'.join(x for x in (caption, tags_txt, alt_txt, owner_txt, mentions_txt) if x)
     hits = []
     for r in (rules or {}).get('inclusion_rules') or []:
         if r.get('enabled') is False: continue
         words = [w for w in (r.get('words') or []) if str(w).strip()]
         if not words: continue
-        ok = all(_contains(caption, w) for w in words) if r.get('match') == 'all' else any(_contains(caption, w) for w in words)
+        fields = r.get('fields')
+        if isinstance(fields, list) and fields:
+            parts = []
+            for f in fields:
+                if f == 'caption': parts.append(caption)
+                elif f == 'hashtags': parts.append(tags_txt)
+                elif f == 'alt': parts.append(alt_txt)
+                elif f == 'owner': parts.append(owner_txt)
+                elif f == 'mentions': parts.append(mentions_txt)
+            target = '\n'.join(parts)
+        else:
+            target = all_hay
+        ok = all(_contains(target, w) for w in words) if r.get('match') == 'all' else any(_contains(target, w) for w in words)
         if ok:
             hits.append((float(r.get('priority') or 0), 1 if r.get('action') != 'must_go' else 0, r))
     if not hits: return None
@@ -453,8 +470,10 @@ def compose_caption(post, rules, hashtag_html='', footer='', hashtags=None, hash
         ex = explicit.get(kind) or explicit.get(base)
         return {**dflt, **ex} if ex else dflt
 
-    _useful = {'title', 'body', 'custom', 'links', 'mentions', 'coauthors', 'hashtags', 'footer'}
+    _useful = {'title', 'body', 'golden', 'custom', 'keywords', 'junk', 'links', 'mentions', 'coauthors', 'page_name', 'post_link', 'hashtags', 'footer'}
     raw_pieces = [x for x in split_caption_pieces(post) if x['base'] in _useful and x['base'] != 'hashtags']
+    if isinstance(r.get('golden_sentences'), list) and r['golden_sentences']:
+        raw_pieces.append({'kind': 'golden', 'base': 'golden', 'label': 'جملهٔ مشخص‌شده', 'text': '\n'.join(r['golden_sentences'])})
     raw_pieces.append({'kind': 'custom', 'base': 'custom', 'label': PIECE_LABELS['custom'], 'text': layout['custom_text'].strip()})
     raw_pieces.append({'kind': 'hashtags', 'base': 'hashtags', 'label': PIECE_LABELS['hashtags'], 'text': tag_text})
     raw_pieces.append({'kind': 'footer', 'base': 'footer', 'label': PIECE_LABELS['footer'], 'text': ''})

@@ -243,13 +243,15 @@ def run(batch: dict, sink: AckSink) -> int:
     from insta_lab.state import SentStore
 
     ref = config.env_config(batch)
-    dry_run = bool(batch.get("dry"))
+    quick_test = bool(batch.get("quick_test"))
+    dry_run = bool(batch.get("dry")) or quick_test
     personal = bool(batch.get("personal") or batch.get("mode") == "personal")
-    target = "me" if personal else ref["target_chat_id"]
+    target = batch.get("preview_chat_id") if quick_test and batch.get("preview_chat_id") else ("me" if personal else ref["target_chat_id"])
     posts = batch.get("posts") or []
     rules = {**(batch.get("channel_rules") or {}), **(batch.get("post_rules") or {})}
     send = batch.get("send") if isinstance(batch.get("send"), dict) else {}
     gap_min = int(send.get("gap_min") or batch.get("schedule_gap_min") or 0)
+    assigned_slots = list(batch.get("assigned_slots") or [])
 
     if not target:
         raise RuntimeError("target_chat_id در batch ست نشده است")
@@ -279,13 +281,16 @@ def run(batch: dict, sink: AckSink) -> int:
                     dry_seen.add(key)
                 from insta_lab.insta import prepare
                 check = prepare(post, merge_rules(rules, post))
-                if check.get("ready"):
-                    sink.ack(pos_idx, "sent", check.get("rule_code") or "-", "dry")
+                if check.get("review"):
+                    sink.ack(pos_idx, "review", check.get("skip") or "review", "-")
+                elif check.get("ready"):
+                    sink.ack(pos_idx, "sent", check.get("rule_code") or "-", "quick_test" if quick_test else "dry")
                 else:
                     sink.ack(pos_idx, "skipped", check.get("skip"), "-")
                 continue
 
-            when = None if personal else parse_when(post.get("when"), make_when(now, idx, gap_min))
+            slot_when = assigned_slots[idx] if idx < len(assigned_slots) else None
+            when = None if personal else parse_when(post.get("when") or slot_when, make_when(now, idx, gap_min))
             post_dir = tempfile.mkdtemp(prefix=f"p{pos_idx}_", dir=workdir)
             try:
                 status, code, real_when = send_one(

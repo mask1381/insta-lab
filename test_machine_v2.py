@@ -54,7 +54,8 @@ _live = prepare(
                         "page_name": "strike", "post_link": "link", "coauthors": "italic"}},
 )
 assert "<b>Rain title</b>" in _live["caption"], _live
-assert "<u>@artist</u>" in _live["caption"] and "@demo" not in _live["caption"], _live
+assert "<u>@artist</u>" in _live["caption"] and "<s>@demo</s>" in _live["caption"], _live
+assert '<a href="https://www.instagram.com/p/ABC123/">پست اینستاگرام</a>' in _live["caption"], _live
 assert "<i>@partner</i>" in _live["caption"], _live
 assert "<blockquote>💠 #MushokuTensei</blockquote>" in _live["caption"], _live
 print("source fields + telegram editor ok")
@@ -204,7 +205,7 @@ _piece = prepare(_piece_post, {
         "body": {"keep": True, "styles": ["spoiler", "underline"], "find": "Secret", "replace": "Hidden"},
         "hashtags": {"keep": True, "styles": ["bold"], "emoji": "✨"}},
     "hashtag_style": {"mode": "quote", "emoji": "💠"}, "footer_html": "FOOTER", "brand_tag": ""})
-assert _piece["caption"] == "<i><b>🎁 𝐑𝐚𝐢𝐧 𝐓𝐢𝐭𝐥𝐞</b></i>\n\n<tg-spoiler><u>Hidden body line</u></tg-spoiler>\n<tg-spoiler><u>Second body</u></tg-spoiler>\n\n<a href=\"https://example.test/x\">https://example.test/x</a>\n\n@artist\n\n<b>✨ <blockquote>💠 #AnimeArt #ExtraTag</blockquote></b>", _piece  # بدون فوتر
+assert _piece["caption"] == "<i><b>🎁 𝐑𝐚𝐢𝐧 𝐓𝐢𝐭𝐥𝐞</b></i>\n\n<tg-spoiler><u>Hidden body line</u></tg-spoiler>\n<tg-spoiler><u>Second body</u></tg-spoiler>\n\nKeywords: dark, moon\n\nFollow me for more\n\n<a href=\"https://example.test/x\">https://example.test/x</a>\n\n@artist\n\n<b>✨ <blockquote>💠 #AnimeArt #ExtraTag</blockquote></b>", _piece  # بدون فوتر
 print("caption pieces multi-field machine ok")
 
 # بدنه‌های پشت‌سرهمِ Blockquote/Expandable یک Blockquote جمع‌شونده می‌شوند؛

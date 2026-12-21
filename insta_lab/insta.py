@@ -18,6 +18,7 @@ import tempfile
 from insta_lab import caption as cap
 from insta_lab import media
 from insta_lab import rules as machine_rules
+from insta_lab.caption_engine import evaluate_caption_engine, norm_caption_policy
 
 
 def apply_media_drops(items: list, rules: dict | None = None) -> list:
@@ -47,14 +48,22 @@ def evaluate(post: dict, rules: dict | None = None) -> dict:
     inc = machine_rules.inclusion_decision(post, r)
     if inc and not inc["ready"]:
         return {"ready": False, "skip": inc["code"], "rule": inc["rule"]}
+    has_policy = isinstance(r.get("caption_policy"), dict)
+    policy = norm_caption_policy(r.get("caption_policy")) if has_policy else None
+    raw_cap_low = (post.get("caption") or "").lower()
+    ad_hit = cap.is_ad_text(post.get("caption") or "") or (
+        policy is not None and any(w.lower() in raw_cap_low for w in policy.get("ad_words", []) if w)
+    )
     if inc and inc["ready"]:
+        if ad_hit and policy and policy.get("conflict_policy") == "review":
+            return {"ready": False, "review": True, "skip": f"review:{inc['code']}+ad", "rule_code": inc["code"], "conflicts": ["must_go_vs_ad"]}
         return {"ready": True, "rule_code": inc["code"]}
     why = cap.skip_caption_reason(post.get("caption") or "", r)
     if why:
         return {"ready": False, "skip": why}
     # تبلیغ در evaluate است تا Dry Run و ارسال واقعی و پیش‌نمایش یکی باشند؛
-    # must_go بالاتر برگشته و از این رد نمی‌شود.
-    if cap.is_ad_text(post.get("caption") or ""):
+    # must_go بالاتر بررسی شده و در حالت conflict_policy='review' به بررسی انسانی می‌رود.
+    if ad_hit:
         return {"ready": False, "skip": "ad"}
     return {"ready": True, **({"rule_code": page_code} if page_code else {})}
 
@@ -66,7 +75,39 @@ def prepare(post: dict, rules: dict | None = None) -> dict:
         r = dict(rules or {})
         if "brand_tag" not in r and cap.get_brand_tag():
             r["brand_tag"] = cap.get_brand_tag()
-        built = machine_rules.build_hashtags(post, r)
+        eff_post = dict(post)
+        extra_tags = []
+        if isinstance(r.get("caption_policy"), dict):
+            eng = evaluate_caption_engine(post.get("caption") or "", r["caption_policy"], must_go=bool(out.get("rule_code", "").startswith("must_go")))
+            out["caption_engine"] = eng
+            if eng["status"] == "review":
+                out["ready"] = False
+                out["review"] = True
+                out["skip"] = "caption_review"
+                return out
+            if eng["status"] == "skipped":
+                out["ready"] = False
+                out["skip"] = eng.get("skip_reason") or "caption_policy"
+                return out
+            eff_post["caption"] = eng["text"]
+            if eng["golden_sentences"]:
+                r["golden_sentences"] = eng["golden_sentences"]
+            extra_tags = eng["extra_hashtags"]
+
+        explicit_pieces = r.get("caption_pieces") if isinstance(r.get("caption_pieces"), dict) else {}
+        editor_cfg = r.get("caption_editor") if isinstance(r.get("caption_editor"), dict) else {}
+        hashtags_off = (
+            (isinstance(explicit_pieces.get("hashtags"), dict) and explicit_pieces["hashtags"].get("keep") is False)
+            or editor_cfg.get("hashtags") == "drop"
+            or r.get("hashtag_mode") == "off"
+        )
+        if hashtags_off:
+            built = {"hashtags": [], "items": [], "fallbackUsed": False}
+        else:
+            built = machine_rules.build_hashtags(eff_post, r)
+            for et in extra_tags:
+                if et not in built["hashtags"]:
+                    built["hashtags"].append(et)
         out["hashtags"] = built["hashtags"]
         out["hashtag_items"] = built["items"]
         out["hashtag_fallback"] = built["fallbackUsed"]
@@ -74,19 +115,20 @@ def prepare(post: dict, rules: dict | None = None) -> dict:
             # علامت در گزارش/ack: هشتگ عمومی گذاشته شد، حدس زده نشد.
             out["rule_code"] = (out.get("rule_code") + "+hashtag_fallback") if out.get("rule_code") else "hashtag_fallback"
         tags = [t.lstrip("#") for t in built["hashtags"]]
-        if isinstance(r.get("source_fields"), dict) or isinstance(r.get("caption_editor"), dict) or isinstance(r.get("caption_layout"), dict) or isinstance(r.get("caption_pieces"), dict):
-            # قرارداد مینی‌اپ: منبع ساده + ادیت تلگرامی + چیدمان تکه‌ها؛
-            # هشتگ تکه است و با ترتیب و فاصلهٔ انتخاب کاربر می‌نشیند.
-            # فوتر فقط دست AIDA Assistant است؛ ماشین هیچ فوتر نمی‌سازد و footer_html بچ قدیمی نادیده گرفته می‌شود.
+        use_v2 = any(isinstance(r.get(k), dict) for k in ("source_fields", "caption_editor", "caption_layout", "caption_pieces", "caption_policy"))
+        if use_v2:
+            # مسیر واحد مینی‌اپ/V2: منبع ساده + موتور کپشن + ادیت تلگرامی + چیدمان تکه‌ها
+            out["caption_path"] = "v2"
             style_cfg = {"hashtag_style": r["hashtag_style"]} if isinstance(r.get("hashtag_style"), dict) else None
-            base = machine_rules.compose_caption(post, r, cap.format_hashtags(built["hashtags"], style_cfg), "", hashtags=built["hashtags"], hashtag_style=r.get("hashtag_style"))
+            base = machine_rules.compose_caption(eff_post, r, cap.format_hashtags(built["hashtags"], style_cfg), "", hashtags=built["hashtags"], hashtag_style=r.get("hashtag_style"))
         else:
-            seg = None if r.get("only_tags") else machine_rules.apply_caption_segments(post.get("caption") or "", r)
+            out["caption_path"] = "legacy_no_v2_keys"
+            seg = None if r.get("only_tags") else machine_rules.apply_caption_segments(eff_post.get("caption") or "", r)
             if r.get("only_tags") and built["hashtags"]:
                 base = cap.format_hashtags(built["hashtags"], {"hashtag_style": r["hashtag_style"]} if isinstance(r.get("hashtag_style"), dict) else None)
                 tags = []
             else:
-                base = seg if seg is not None else cap.build_caption(post.get("caption") or "", only_tags=bool(r.get("only_tags")), rules=r)
+                base = seg if seg is not None else cap.build_caption(eff_post.get("caption") or "", only_tags=bool(r.get("only_tags")), rules=r)
             suffix = []
             if tags:
                 line = " ".join("#" + t for t in tags)
